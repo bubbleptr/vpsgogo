@@ -124,3 +124,26 @@ func formatDuration(d time.Duration) string {
 	}
 	return s
 }
+
+// Breached reports whether the latest of samples, in time order, is over a
+// threshold of r the way the agent's Engine would see it: memory or a disk
+// above its limit, or CPU above its limit for r.CPUFor across the samples.
+// Unit and probe rules need checks a sample does not hold; they are left
+// out.
+func Breached(samples []Sample, r Rules) bool {
+	if len(samples) == 0 {
+		return false
+	}
+	r.Units, r.Probes = nil, nil
+	e := NewEngine(r)
+	var conds map[string]condition
+	for _, s := range samples {
+		conds = e.conditions(Observation{Sample: s})
+	}
+	for _, c := range conds {
+		if c.active {
+			return true
+		}
+	}
+	return false
+}
