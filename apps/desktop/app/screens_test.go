@@ -76,7 +76,7 @@ func seeded(b *fake.Backend) {
 	for i := range 60 {
 		at := now.Add(-time.Duration(60-i) * time.Minute)
 		hist = append(hist, monitoring.Sample{
-			Time: at, CPU: 20 + 18*float64(i%7) + float64(i%3)*4, MemUsed: (1 << 30) + uint64(i)*(8<<20), MemTotal: 2 << 30,
+			Time: at, CPU: 20 + 18*float64(i%7) + float64(i%3)*4, MemUsed: (1 << 30) + uint64(i%12)*(40<<20), MemTotal: 2 << 30,
 			NetRx: float64(2000 + 900*(i%5)), NetTx: float64(800 + 300*(i%4)),
 			Disks: []monitoring.Disk{{Mount: "/", Used: 11 << 30, Total: 40 << 30}},
 		})

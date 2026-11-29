@@ -56,7 +56,7 @@ func Text(c *ui.Context, s Status) ui.Color {
 // the status; the color only backs them up.
 func Label(c *ui.Context, s Status, text string) ui.Element {
 	sw := swatchOf(s, c.Theme().Dark)
-	return ui.Row(c).Padding(2, 8).Radius(999).Background(sw.Fill).Shrink(0).Children(func() {
+	return ui.Row(c).AlignSelf(ui.Start).Padding(2, 8).Radius(999).Background(sw.Fill).Shrink(0).Children(func() {
 		ui.Text(c, text).FontWeight(600).TextColor(sw.OnFill).NoWrap()
 	})
 }
