@@ -56,7 +56,7 @@ func (p *Page) View(c *ui.Context) {
 	slices.SortStableFunc(plans, func(a, b renewal.Subscription) int { return a.DaysLeft(today) - b.DaysLeft(today) })
 	ui.Scroll(c).Fill().Children(func() {
 		ui.Column(c).Padding(24).Gap(16).Children(func() {
-			ui.Text(c, "Upcoming renewals").FontSize(24).FontWeight(700)
+			ui.Text(c, "Upcoming renewals").FontSize(kit.Rem(c, 24)).FontWeight(700)
 			p.spend(c, plans, today)
 			kit.Card(c).AlignSelf(ui.Start).Children(func() {
 				p.calendar(c, plans, today)
@@ -76,7 +76,7 @@ func (p *Page) spend(c *ui.Context, plans []renewal.Subscription, today renewal.
 			"This year: " + amounts(renewal.Spend(plans, yearStart, yearEnd)),
 		} {
 			kit.Card(c.Key(line[:9])).Width(220).Grow(1).Children(func() {
-				ui.Text(c, line).FontSize(15).FontWeight(600).Wrap()
+				ui.Text(c, line).FontSize(kit.Rem(c, 15)).FontWeight(600).Wrap()
 			})
 		}
 	})
@@ -92,7 +92,7 @@ func amounts(as []renewal.Amount) string {
 func (p *Page) calendar(c *ui.Context, plans []renewal.Subscription, today renewal.Date) {
 	first := time.Date(p.month.Year, p.month.Month, 1, 0, 0, 0, 0, time.UTC)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, first.Format("January 2006")).FontSize(17).FontWeight(700).Width(170)
+		ui.Text(c, first.Format("January 2006")).FontSize(kit.Rem(c, 17)).FontWeight(700).Width(170)
 		if ui.Button(c, "Previous month").Clicked() {
 			p.month = renewal.DateOf(first.AddDate(0, -1, 0))
 		}
@@ -108,7 +108,7 @@ func (p *Page) calendar(c *ui.Context, plans []renewal.Subscription, today renew
 	ui.Column(c).Gap(4).Children(func() {
 		ui.Row(c).Gap(4).Children(func() {
 			for _, wd := range []string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"} {
-				kit.Muted(c, wd).FontSize(12).Width(cell).TextAlign(ui.Center)
+				kit.Muted(c, wd).FontSize(kit.Rem(c, 12)).Width(cell).TextAlign(ui.Center)
 			}
 		})
 		start := first.AddDate(0, 0, -int(first.Weekday()))
@@ -162,7 +162,7 @@ func (p *Page) day(c *ui.Context, day time.Time, subs []renewal.Subscription, to
 }
 
 func (p *Page) list(c *ui.Context, plans []renewal.Subscription, today renewal.Date) {
-	ui.Text(c, "Plans").FontSize(17).FontWeight(700)
+	ui.Text(c, "Plans").FontSize(kit.Rem(c, 17)).FontWeight(700)
 	if len(plans) == 0 {
 		kit.Muted(c, "No plans yet")
 	}

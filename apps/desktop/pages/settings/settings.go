@@ -100,7 +100,7 @@ func (p *Page) Open() {
 func (p *Page) View(c *ui.Context) {
 	ui.Scroll(c).Fill().Children(func() {
 		ui.Column(c).Padding(24).Gap(16).MaxWidth(760).Children(func() {
-			ui.Text(c, "Preferences").FontSize(24).FontWeight(700)
+			ui.Text(c, "Preferences").FontSize(kit.Rem(c, 24)).FontWeight(700)
 			kit.Card(c).Children(func() {
 				ui.Form(c, func() {
 					ui.Field(c, "Timezone", func() { ui.TextInput(c, &p.timezone).Placeholder("System") }).
@@ -128,13 +128,13 @@ func (p *Page) View(c *ui.Context) {
 				}
 			})
 			ui.Divider(c)
-			kit.Muted(c, fmt.Sprintf("VPSGoGo v%s · %s/%s", p.o.Info.Version, p.o.Info.OS, p.o.Info.Arch)).FontSize(12)
+			kit.Muted(c, fmt.Sprintf("VPSGoGo v%s · %s/%s", p.o.Info.Version, p.o.Info.OS, p.o.Info.Arch)).FontSize(kit.Rem(c, 12))
 		})
 	})
 }
 
 func (p *Page) channelsView(c *ui.Context) {
-	ui.Text(c, "Notification channels").FontSize(17).FontWeight(700)
+	ui.Text(c, "Notification channels").FontSize(kit.Rem(c, 17)).FontWeight(700)
 	kit.Muted(c, "Make a bot or webhook just for VPSGoGo: a copy of its token is kept on each server.").Wrap()
 	if len(p.channels) == 0 {
 		kit.Muted(c, "No channels yet")
@@ -230,7 +230,7 @@ func (p *Page) test(ch *channel) {
 }
 
 func (p *Page) keyView(c *ui.Context) {
-	ui.Text(c, "Claude").FontSize(17).FontWeight(700)
+	ui.Text(c, "Claude").FontSize(kit.Rem(c, 17)).FontWeight(700)
 	state := "not set"
 	if p.key != "" {
 		state = "set"

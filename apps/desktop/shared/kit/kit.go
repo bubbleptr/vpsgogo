@@ -31,3 +31,9 @@ func Card(c *ui.Context) ui.Element {
 func Muted(c *ui.Context, s string) ui.Element {
 	return ui.Text(c, s).TextColor(c.Theme().TextMuted)
 }
+
+// Rem is a text size of pt points at macOS's default body size (13), as
+// it scales with the desktop's text size setting.
+func Rem(c *ui.Context, pt float32) float32 {
+	return c.Theme().Rem(pt / 13)
+}

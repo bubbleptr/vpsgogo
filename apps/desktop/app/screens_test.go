@@ -60,7 +60,7 @@ func (s *shot) reveal(label string) {
 func (s *shot) typeInto(label, text string) { s.click(label); s.tt.Type(text) }
 
 // seeded is a fleet of three: web-1 renews in 4 days, db-1 does not answer,
-// vpn-1 has no plan.
+// vpn-1 has no plan and its disk is nearly full.
 func seeded(b *fake.Backend) {
 	for i, srv := range []fleet.Server{
 		{ID: "srv-1", Name: "web-1", Host: "203.0.113.7", Port: 22, HostKeyFP: "SHA256:Qm9vdGluZyB0aGUgc2VydmVyIGtleQ"},
@@ -84,7 +84,9 @@ func seeded(b *fake.Backend) {
 	hist = append(hist, monitoring.Sample{Time: now.Add(-20 * time.Second), CPU: 37, MemUsed: 1536 << 20, MemTotal: 2 << 30,
 		NetRx: 4096, NetTx: 1024, Disks: []monitoring.Disk{{Mount: "/", Used: 11 << 30, Total: 40 << 30}}})
 	b.SetHistory("srv-1", hist...)
-	b.SetHistory("srv-3", hist[len(hist)-1])
+	full := hist[len(hist)-1] // vpn-1's disk is past the 85% alert rule
+	full.Disks = []monitoring.Disk{{Mount: "/", Used: 37 << 30, Total: 40 << 30}}
+	b.SetHistory("srv-3", full)
 	b.FailHistory("srv-2", errors.New("ssh: connect: i/o timeout"))
 	b.SaveSettings(nil, services.Settings{Timezone: "Asia/Shanghai", RemindHour: 9,
 		Channels: []notify.ChannelConfig{{Type: "telegram", Token: "123:abc", ChatID: "42"}}})
@@ -98,6 +100,11 @@ var scenes = []scene{
 		}
 	}},
 	{"dashboard-empty", nil},
+	{"dashboard-large-text", func(s *shot) {
+		// The desktop's larger text and a pink accent.
+		s.tt.SetPreferences(ui.Preferences{TextScale: 1.4, Accent: ui.RGB(219, 39, 119)})
+		s.flush()
+	}},
 	{"wizard", func(s *shot) {
 		s.click("Add server")
 		s.typeInto("Name", "web-2")

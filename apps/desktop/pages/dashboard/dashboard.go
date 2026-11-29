@@ -76,7 +76,7 @@ func (p *Page) Opened() {
 func (p *Page) View(c *ui.Context) {
 	ui.Column(c).Fill().Padding(24).Gap(16).Children(func() {
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "VPSGoGo").FontSize(24).FontWeight(700).Grow(1)
+			ui.Text(c, "VPSGoGo").FontSize(kit.Rem(c, 24)).FontWeight(700).Grow(1)
 			if p.o.OnAdd != nil && len(p.servers()) > 0 {
 				if kit.GlassButton(c, "Add server").Clicked() {
 					p.o.OnAdd()
@@ -86,7 +86,7 @@ func (p *Page) View(c *ui.Context) {
 		ui.Scroll(c).Grow(1).Children(func() {
 			p.fleet(c)
 		})
-		kit.Muted(c, fmt.Sprintf("v%s · %s/%s", p.o.Info.Version, p.o.Info.OS, p.o.Info.Arch)).FontSize(12)
+		kit.Muted(c, fmt.Sprintf("v%s · %s/%s", p.o.Info.Version, p.o.Info.OS, p.o.Info.Arch)).FontSize(kit.Rem(c, 12))
 	})
 }
 
@@ -108,7 +108,7 @@ func (p *Page) fleet(c *ui.Context) {
 	servers := p.servers()
 	if len(servers) == 0 {
 		ui.Column(c).Gap(12).Padding(24, 0).AlignItems(ui.Start).Children(func() {
-			ui.Text(c, "No servers yet").FontSize(18).FontWeight(700)
+			ui.Text(c, "No servers yet").FontSize(kit.Rem(c, 18)).FontWeight(700)
 			kit.Muted(c, "Paste the IP address and root password of a VPS you bought, and VPSGoGo does the rest.").Wrap()
 			if p.o.OnAdd != nil && kit.GlassButton(c, "Add server").Clicked() {
 				p.o.OnAdd()
@@ -284,9 +284,9 @@ func count(n int, one, many string) string {
 // stat is one summary card: what it counts, the figure, and what makes it
 // up. The figure takes the status color only when it needs attention.
 func stat(c *ui.Context, caption, value, detail string, s theme.Status, attention bool) {
-	kit.Card(c).Width(200).Grow(1).Gap(4).Children(func() {
-		kit.Muted(c, caption).FontSize(12).FontWeight(600)
-		v := ui.Text(c, value).FontSize(20).FontWeight(700)
+	kit.Card(c).Width(kit.Rem(c, 200)).Grow(1).Gap(4).Children(func() {
+		kit.Muted(c, caption).FontSize(kit.Rem(c, 12)).FontWeight(600)
+		v := ui.Text(c, value).FontSize(kit.Rem(c, 20)).FontWeight(700)
 		if attention {
 			v.TextColor(theme.Text(c, s))
 		}
@@ -298,9 +298,9 @@ func stat(c *ui.Context, caption, value, detail string, s theme.Status, attentio
 
 func (p *Page) card(c *ui.Context, s fleet.Server) {
 	st := p.statusOf(s.ID)
-	kit.Card(c).Width(280).Grow(1).Children(func() {
+	kit.Card(c).Width(kit.Rem(c, 280)).Grow(1).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, s.Name).FontSize(15).FontWeight(700).Grow(1).Shrink(1)
+			ui.Text(c, s.Name).FontSize(kit.Rem(c, 15)).FontWeight(700).Grow(1).Shrink(1)
 			if st.firing() {
 				theme.Label(c, theme.Bad, "Alert firing")
 			}
@@ -313,7 +313,7 @@ func (p *Page) card(c *ui.Context, s fleet.Server) {
 		} else {
 			figures(c, *st.latest)
 		}
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 			if sub, ok := p.o.Store.Plan(s.ID); ok {
 				plan.Badge(c, sub, p.o.Today())
 			} else {

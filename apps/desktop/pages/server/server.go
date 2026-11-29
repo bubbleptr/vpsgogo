@@ -167,7 +167,7 @@ func (p *Page) View(c *ui.Context) {
 				return
 			}
 			ui.Column(c).Gap(4).Children(func() {
-				ui.Text(c, srv.Name).FontSize(24).FontWeight(700)
+				ui.Text(c, srv.Name).FontSize(kit.Rem(c, 24)).FontWeight(700)
 				kit.Muted(c, fmt.Sprintf("%s:%d · %s", srv.Host, srv.Port, srv.HostKeyFP)).Wrap()
 			})
 			p.metrics(c)
@@ -179,7 +179,7 @@ func (p *Page) View(c *ui.Context) {
 
 func (p *Page) metrics(c *ui.Context) {
 	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "Monitoring").FontSize(17).FontWeight(700).Grow(1)
+		ui.Text(c, "Monitoring").FontSize(kit.Rem(c, 17)).FontWeight(700).Grow(1)
 		if ui.Tabs(c, &p.rng, Ranges[0].Label, Ranges[1].Label, Ranges[2].Label).Changed() {
 			p.loadHistory()
 		}
@@ -274,7 +274,7 @@ func (p *Page) chart(c *ui.Context, readout string, y chart.Linear, key func(), 
 				}
 			})
 			axes := chart.Axes{Left: ticks, Label: func(_ chart.Side, tk chart.Tick) {
-				kit.Muted(c, tk.Label).FontSize(11).NoWrap()
+				kit.Muted(c, tk.Label).FontSize(kit.Rem(c, 11)).NoWrap()
 			}}
 			if last.After(first) {
 				axes.Bottom = x.Ticks(4)
@@ -310,7 +310,7 @@ func legend(c *ui.Context, color ui.Color, name string) {
 }
 
 func (p *Page) plan(c *ui.Context) {
-	ui.Text(c, "Renewal plan").FontSize(17).FontWeight(700)
+	ui.Text(c, "Renewal plan").FontSize(kit.Rem(c, 17)).FontWeight(700)
 	sub, has := p.o.Store.Plan(p.id)
 	switch {
 	case p.form != nil:

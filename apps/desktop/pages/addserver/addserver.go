@@ -93,7 +93,7 @@ func (p *Page) Reset() {
 func (p *Page) View(c *ui.Context) {
 	ui.Scroll(c).Fill().Children(func() {
 		ui.Column(c).Padding(24).Gap(16).MaxWidth(640).Children(func() {
-			ui.Text(c, "Add a server").FontSize(24).FontWeight(700)
+			ui.Text(c, "Add a server").FontSize(kit.Rem(c, 24)).FontWeight(700)
 			switch p.step {
 			case stepServer:
 				p.serverStep(c)
@@ -163,7 +163,7 @@ func (p *Page) connect() {
 }
 
 func (p *Page) fingerprintStep(c *ui.Context) {
-	ui.Text(c, "Check the server's host key fingerprint").FontSize(17).FontWeight(700)
+	ui.Text(c, "Check the server's host key fingerprint").FontSize(kit.Rem(c, 17)).FontWeight(700)
 	kit.Muted(c, "Your provider shows it in the server's console. Trust it only if it matches.").Wrap()
 	kit.Card(c).Children(func() {
 		ui.Text(c, p.fingerprint).FontWeight(600).Wrap()
@@ -182,7 +182,7 @@ func (p *Page) fingerprintStep(c *ui.Context) {
 }
 
 func (p *Page) planStep(c *ui.Context) {
-	ui.Text(c, "Renewal plan").FontSize(17).FontWeight(700)
+	ui.Text(c, "Renewal plan").FontSize(kit.Rem(c, 17)).FontWeight(700)
 	kit.Muted(c, "VPSGoGo reminds you before it expires. You can add it later.").Wrap()
 	p.plan.View(c)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -265,7 +265,7 @@ func (p *Page) startSetup() {
 }
 
 func (p *Page) setupStep(c *ui.Context) {
-	ui.Text(c, "Setting up").FontSize(17).FontWeight(700)
+	ui.Text(c, "Setting up").FontSize(kit.Rem(c, 17)).FontWeight(700)
 	if p.busy {
 		ui.Progress(c, -1).Label("Setup in progress")
 	}
@@ -284,7 +284,7 @@ func (p *Page) setupStep(c *ui.Context) {
 		if p.server != nil {
 			name = p.server.Name
 		}
-		ui.Text(c, "Server ready").FontSize(17).FontWeight(700).TextColor(theme.Text(c, theme.Good))
+		ui.Text(c, "Server ready").FontSize(kit.Rem(c, 17)).FontWeight(700).TextColor(theme.Text(c, theme.Good))
 		ui.Text(c, fmt.Sprintf("%s is hardened and reports to VPSGoGo.", name)).Wrap()
 		if kit.GlassButton(c, "Open server").Clicked() && p.server != nil && p.o.OnOpen != nil {
 			p.o.OnOpen(p.server.ID)
