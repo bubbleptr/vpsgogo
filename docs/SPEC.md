@@ -21,7 +21,7 @@
 
 1. 打开 App → 「添加服务器」→ 填 IP、root 密码（或私钥）、到期日、价格。
 2. App 确认主机指纹 → 自动加固 → 安装 agent → 显示仪表盘。**目标：≤ 3 分钟，用户零命令行。**
-3. 在自己的 agent 里（已接入 VPSGoGo 的 MCP 与技能）说「在某台服务器上装 Uptime Kuma，域名 …」→ 在 VPSGoGo 里逐条审批写操作 → 得到可访问的 HTTPS 链接。**目标：≤ 10 分钟。** 没有 agent 的用户在 App 内一键安装，推迟到 ACP 阶段（§4.5.3）。
+3. 在自己的 agent 里（已接入 VPSGoGo 的 MCP 与技能）说「在某台服务器上装 Uptime Kuma，域名 …」→ 在 VPSGoGo 里逐条审批写操作 → 得到可访问的 HTTPS 链接。**目标：≤ 10 分钟。** 没有 agent 的用户在 App 内一键安装，推迟到 ACP 阶段（§4.5.4）。
 4. 到期前 7/3/1 天，即使电脑关机，也能在 Telegram / 邮件 / Webhook 收到续费提醒。
 
 ### 1.2 不做（v1 范围外）
@@ -168,7 +168,7 @@ App 不内置 agent。用户用自己信任的 agent（Claude Code、Codex 等�
 
 #### 4.5.1 MCP server
 
-- **托管与接入**：App 运行时在应用数据目录下监听 unix socket（仅当前用户可读写，0600）。App 可执行文件的 `mcp` 子命令是 stdio 转发器（不开窗口），agent 把它配置为 MCP server；App 未运行时，`mcp` 子命令报错并以非 0 退出。设置页给出各 agent 的接入片段，并可一键安装技能（§4.5.2）。
+- **托管与接入**：App 运行时在应用数据目录下监听 unix socket（仅当前用户可读写，0600）。App 可执行文件的 `mcp` 子命令是 stdio 转发器（不开窗口），agent 把它配置为 MCP server；App 未运行时，`mcp` 子命令报错并以非 0 退出。设置页给出各 agent 的接入片段，并可一键安装技能（§4.5.3）。
 - **首次开启**：设置页里默认关闭。开启时明示「工具结果会进入你的 agent 的上下文，并可能发往其模型提供方」，用户同意后才监听 socket。
 - **只读工具**（只运行 App 内置的固定命令，不接受 agent 传入的命令或路径）：
   - `list_servers`：名称、地址、在线状态、当前告警、CPU/内存/磁盘占用、到期天数。一次连接失败即报离线（仪表盘连续 3 次失败才报）。
@@ -186,7 +186,15 @@ App 不内置 agent。用户用自己信任的 agent（Claude Code、Codex 等�
 - **返回给 agent 之前**：输出先脱敏（§5.1）。脱敏后仍超过 64 KiB 的结果不返回，改为错误，提示 agent 缩小范围；`metrics_history` 按时间分桶（每桶给出平均值与最大值），保证一周的数据也在上限内。
 - **审计**：每次调用（含只读）写入审计日志：时间、服务器、工具、参数摘要、MCP 客户端名称、审批决定与审批方式、退出码与输出摘要。
 
-#### 4.5.2 Agent Skills
+#### 4.5.2 命令行（`vpsgogo`）
+
+- 给有 shell 的 agent 和用户用：不必配置 MCP，技能里写明命令即可，也不会在每次对话开头加载工具定义。
+- App 可执行文件的子命令：`servers`、`status <server>`、`history <server> --since 24h`、`facts <server>`、`renewals`、`spend`、`audit`，各对应一个 §4.5.1 的工具，输出 JSON；退出码 1 = 命令失败、2 = 用法错误、3 = App 未运行或未开启 MCP。
+- CLI 是同一个 socket 上的 MCP client，审计日志里的客户端名是 `vpsgogo-cli`。它**不读钥匙串、不直接 SSH**，所以脱敏、审计与（M7 起的）App 内审批对它同样生效；安全关口只有一处。
+- 设置页「Install command line tool」把 `~/.local/bin/vpsgogo` 链到 App（无需管理员权限；只替换自己建的链接）。
+- 不另做 SDK：对 agent 来说 CLI 就是 SDK；要在程序里集成，用任何 MCP client 库连同一个 socket。
+
+#### 4.5.3 Agent Skills
 
 - **格式**：标准 Agent Skills 目录（`SKILL.md`，frontmatter 含 `name`、`description`，可带资源文件），只写给 agent 的说明，不是安全边界。
   ```
@@ -202,7 +210,7 @@ App 不内置 agent。用户用自己信任的 agent（Claude Code、Codex 等�
   - 装完后用 `watch` 登记访问地址，并给出完成判定（例如 `curl -fsS https://<domain> -o /dev/null`）。
 - **分发**：随 App 发布；设置页「安装到 agent」把技能复制到所选 agent 的技能目录（例如 Claude Code 的 `~/.claude/skills/`），也可导出目录手动放置。更新 App 后提示重新安装。
 
-#### 4.5.3 以后：ACP（不在 v1 范围）
+#### 4.5.4 以后：ACP（不在 v1 范围）
 
 需要「App 内一键装服务」时，App 作为 ACP client 接入用户选定的 harness：App 显示对话与审批，harness 负责模型与循环。harness 仍只能通过 §4.5.1 的同一套工具和审批关口操作服务器。
 
@@ -281,8 +289,8 @@ App 不内置 agent。用户用自己信任的 agent（Claude Code、Codex 等�
 | M4 | `renewal`：订阅、提醒计划、同步到 agent | 单测：当天、已过期、闰年、跨月、「已续费」顺延；vm 测试：到期=明天时 agent 的提醒送达 webhook | 无 |
 | M5a | 桌面 UI 功能（占位 token）：仪表盘、添加服务器向导、详情页实时图表、续费日历、设置 | `ui.Tester` 在假服务层下走完「添加服务器」向导与各页面（点击、输入、断言文本），全程无 panic | 无 |
 | M5b | Apple 原生风格（§9）：系统主题、Liquid Glass 主按钮、仪表盘汇总卡片与服务器卡片、状态色、带刻度的图表 | M5a 的 `ui.Tester` 测试不改断言仍全部通过；`Tester.Image()` 生成各页 light/dark 截图；状态色对比度测试（≥ 4.5:1）；开启减少透明度时主按钮退回不透明表面 | 用户验收截图；真机 macOS 添加 fresh-vps VM 全流程 |
-| M6 | 只读 MCP：App 内 unix socket server + `mcp` stdio 转发、§4.5.1 只读工具、脱敏、`audit`、设置页开关与接入片段、`vpsgogo` 技能 | 进程内 MCP client 调通每个只读工具（假 fleet / 假 SSH）；脱敏测试；只读工具不接受 agent 传入命令或路径；每次调用写审计；App 未运行时 `mcp` 子命令非 0 退出；vm 测试：经 stdio 调 `server_facts` 返回 fresh-vps 的系统与监听端口 | 在 Claude Code 中接入后问「我的服务器状态如何」，回答与仪表盘一致 |
-| M7 | 写工具 + App 内审批 + 安装类技能：`exec`/`write_file`/`read_file`/`open_port`/`close_port`/`watch`、`ops/guard`、审批弹窗、§4.5.2 其余内置技能、「安装到 agent」 | 守卫表驱动测试；审批测试（拒绝、超时按拒绝、「本次连接内允许」只对逐字相同的调用生效）；`ui.Tester` 走审批弹窗；vm 测试：用假审批经 MCP 依次执行 `docker`+`caddy` 技能给出的命令，`curl` 判定通过 | 用 Claude Code 在 VM 上安装 `uptime-kuma`，HTTPS 可访问 |
+| M6 | 只读 MCP：App 内 unix socket server + `mcp` stdio 转发、§4.5.1 只读工具、§4.5.2 命令行、脱敏、`audit`、设置页开关与接入片段、`vpsgogo` 技能 | 进程内 MCP client 调通每个只读工具（假 fleet / 假 SSH）；脱敏测试；只读工具不接受 agent 传入命令或路径；每次调用写审计；App 未运行时 `mcp` 子命令非 0 退出；vm 测试：经 stdio 调 `server_facts` 返回 fresh-vps 的系统与监听端口 | 在 Claude Code 中接入后问「我的服务器状态如何」，回答与仪表盘一致 |
+| M7 | 写工具 + App 内审批 + 安装类技能：`exec`/`write_file`/`read_file`/`open_port`/`close_port`/`watch`、`ops/guard`、审批弹窗、§4.5.3 其余内置技能、「安装到 agent」 | 守卫表驱动测试；审批测试（拒绝、超时按拒绝、「本次连接内允许」只对逐字相同的调用生效）；`ui.Tester` 走审批弹窗；vm 测试：用假审批经 MCP 依次执行 `docker`+`caddy` 技能给出的命令，`curl` 判定通过 | 用 Claude Code 在 VM 上安装 `uptime-kuma`，HTTPS 可访问 |
 | M8 | 打包、签名、自动更新、首次启动向导 | `go tool mygo build -platform darwin/universal -skip-notarize` 产出 DMG；更新包签名校验测试（坏签名被拒） | 签名 + 公证后的 DMG 在干净 Mac 上安装运行 |
 
 ### 8.1 推荐的 `/goal` 条件写法
