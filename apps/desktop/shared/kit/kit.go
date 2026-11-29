@@ -19,3 +19,15 @@ func GlassButton(c *ui.Context, label string) ui.Element {
 			ui.Text(c, label).FontWeight(600).TextColor(t.AccentText).NoWrap()
 		})
 }
+
+// Card is a column on the system surface with a hairline border, for a
+// group of related figures.
+func Card(c *ui.Context) ui.Element {
+	t := c.Theme()
+	return ui.Column(c).Padding(16).Gap(8).Radius(12).Background(t.Surface).Border(1, t.Border)
+}
+
+// Muted is secondary text in the system's muted color.
+func Muted(c *ui.Context, s string) ui.Element {
+	return ui.Text(c, s).TextColor(c.Theme().TextMuted)
+}

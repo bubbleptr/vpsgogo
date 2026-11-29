@@ -5,6 +5,7 @@ package plan
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/theme"
 	"github.com/bubbleptr/vpsgogo/packages/core/renewal"
@@ -38,14 +39,29 @@ func Summary(s renewal.Subscription) string {
 	return strings.Join(parts, " · ")
 }
 
-// Badge shows Left in the color of s's urgency, and says when it is time
-// to renew, so the warning does not rest on color alone.
+// Badge shows Left, as a status label when it is time to renew or too
+// late, which say so in words, so the warning does not rest on color.
 func Badge(c *ui.Context, s renewal.Subscription, today renewal.Date) ui.Element {
 	switch s.Urgency(today) {
 	case renewal.Overdue:
-		return ui.Text(c, Left(s, today)).FontWeight(700).TextColor(theme.Coral)
+		return theme.Label(c, theme.Bad, Left(s, today))
 	case renewal.Soon:
-		return ui.Text(c, Left(s, today)+" · renew soon").FontWeight(700).TextColor(theme.Amber)
+		return theme.Label(c, theme.Warn, Left(s, today)+" · renew soon")
 	}
-	return ui.Text(c, Left(s, today)).FontWeight(700).TextColor(theme.For(c).Ink)
+	return ui.Text(c, Left(s, today)).FontWeight(600)
+}
+
+// Amounts lists sums per currency, as "48 EUR · 5.99 USD"; "" for none.
+func Amounts(as []renewal.Amount) string {
+	parts := make([]string, len(as))
+	for i, a := range as {
+		parts[i] = strings.TrimSpace(a.Total + " " + a.Currency)
+	}
+	return strings.Join(parts, " · ")
+}
+
+// Month is the first and last day of today's month.
+func Month(today renewal.Date) (from, to renewal.Date) {
+	return renewal.Date{Year: today.Year, Month: today.Month, Day: 1},
+		renewal.DateOf(time.Date(today.Year, today.Month+1, 0, 0, 0, 0, 0, time.UTC))
 }

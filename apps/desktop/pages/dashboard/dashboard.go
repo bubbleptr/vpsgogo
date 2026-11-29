@@ -5,6 +5,7 @@ package dashboard
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/bubbleptr/vpsgogo/apps/desktop/entities/plan"
@@ -12,6 +13,7 @@ import (
 	"github.com/bubbleptr/vpsgogo/apps/desktop/services"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/async"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/format"
+	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/kit"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/theme"
 	"github.com/bubbleptr/vpsgogo/packages/core/fleet"
 	"github.com/bubbleptr/vpsgogo/packages/core/monitoring"
@@ -48,6 +50,7 @@ type status struct {
 	fails    int
 	ok       bool // the last poll succeeded
 	latest   *monitoring.Sample
+	recent   []monitoring.Sample // the samples the alert rules look back over, oldest first
 	inFlight bool
 	next     time.Time // on the ui clock; zero polls at once
 }
@@ -71,20 +74,19 @@ func (p *Page) Opened() {
 
 // View builds the page.
 func (p *Page) View(c *ui.Context) {
-	pal := theme.For(c)
-	theme.Canvas(ui.Column(c).Fill(), pal).Padding(32).Gap(16).Children(func() {
-		ui.Row(c).Gap(12).Children(func() {
-			ui.Text(c, "VPSGoGo").FontSize(26).FontWeight(800).TextColor(pal.Ink).Grow(1)
+	ui.Column(c).Fill().Padding(24).Gap(16).Children(func() {
+		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "VPSGoGo").FontSize(24).FontWeight(700).Grow(1)
 			if p.o.OnAdd != nil && len(p.servers()) > 0 {
-				if ui.PrimaryButton(c, "Add server").Clicked() {
+				if kit.GlassButton(c, "Add server").Clicked() {
 					p.o.OnAdd()
 				}
 			}
 		})
 		ui.Scroll(c).Grow(1).Children(func() {
-			p.fleet(c, pal)
+			p.fleet(c)
 		})
-		ui.Text(c, fmt.Sprintf("v%s · %s/%s", p.o.Info.Version, p.o.Info.OS, p.o.Info.Arch)).TextColor(pal.Ink).Opacity(.6)
+		kit.Muted(c, fmt.Sprintf("v%s · %s/%s", p.o.Info.Version, p.o.Info.OS, p.o.Info.Arch)).FontSize(12)
 	})
 }
 
@@ -95,30 +97,33 @@ func (p *Page) servers() []fleet.Server {
 	return p.o.Store.Servers
 }
 
-func (p *Page) fleet(c *ui.Context, pal theme.Palette) {
+func (p *Page) fleet(c *ui.Context) {
 	if p.o.Store == nil {
 		return
 	}
 	if !p.o.Store.Loaded {
-		ui.Text(c, "Loading…").TextColor(pal.Ink)
+		ui.Text(c, "Loading…")
 		return
 	}
 	servers := p.servers()
 	if len(servers) == 0 {
-		ui.Column(c).Gap(12).Padding(24).Children(func() {
-			ui.Text(c, "No servers yet").FontSize(18).FontWeight(700).TextColor(pal.Ink)
-			ui.Text(c, "Paste the IP address and root password of a VPS you bought, and VPSGoGo does the rest.").TextColor(pal.Ink).Opacity(.7)
-			if p.o.OnAdd != nil && ui.PrimaryButton(c, "Add server").Clicked() {
+		ui.Column(c).Gap(12).Padding(24, 0).AlignItems(ui.Start).Children(func() {
+			ui.Text(c, "No servers yet").FontSize(18).FontWeight(700)
+			kit.Muted(c, "Paste the IP address and root password of a VPS you bought, and VPSGoGo does the rest.").Wrap()
+			if p.o.OnAdd != nil && kit.GlassButton(c, "Add server").Clicked() {
 				p.o.OnAdd()
 			}
 		})
 		return
 	}
 	p.poll(c, servers)
-	ui.Column(c).Gap(12).Children(func() {
-		for _, s := range servers {
-			p.card(c.Key(s.ID), pal, s)
-		}
+	ui.Column(c).Gap(16).Children(func() {
+		p.summary(c, servers)
+		ui.Row(c).Wrap().Gap(12).AlignItems(ui.Stretch).Children(func() {
+			for _, s := range servers {
+				p.card(c.Key(s.ID), s)
+			}
+		})
 	})
 }
 
@@ -168,53 +173,168 @@ func (p *Page) start(id string, st *status) {
 				last := samples[len(samples)-1]
 				st.latest = &last
 			}
+			st.keep(samples)
 		})
 	})
 }
 
-func (p *Page) card(c *ui.Context, pal theme.Palette, s fleet.Server) {
-	st := p.status[s.ID]
-	if st == nil {
-		st = &status{}
+// state is what a server's card says about it, and in which status color.
+func (st *status) state() (theme.Status, string) {
+	switch {
+	case st.fails >= OfflineAfter:
+		return theme.Idle, "offline"
+	case st.ok:
+		return theme.Good, "online"
 	}
-	ui.Column(c).Padding(16).Gap(6).Radius(16).Background(pal.Paper).Border(2, pal.Ink).Children(func() {
-		ui.Row(c).Gap(12).Children(func() {
-			ui.Text(c, s.Name).FontSize(18).FontWeight(800).TextColor(pal.Ink)
-			label, color := "unknown", pal.Ink
-			switch {
-			case st.fails >= OfflineAfter:
-				label, color = "offline", theme.Coral
-			case st.ok:
-				label, color = "online", theme.Green
+	return theme.Idle, "unknown"
+}
+
+// firing reports whether the server's recent samples breach the default
+// alert rules. An offline server's samples are too old to say.
+func (st *status) firing() bool {
+	return st.fails < OfflineAfter && monitoring.Breached(st.recent, monitoring.DefaultRules())
+}
+
+// keep adds a poll's samples to recent, and drops those older than the
+// rules look back, from the newest sample's time.
+func (st *status) keep(samples []monitoring.Sample) {
+	for _, s := range samples {
+		if n := len(st.recent); n == 0 || s.Time.After(st.recent[n-1].Time) {
+			st.recent = append(st.recent, s)
+		}
+	}
+	if len(st.recent) == 0 {
+		return
+	}
+	cutoff := st.recent[len(st.recent)-1].Time.Add(-monitoring.DefaultRules().CPUFor - PollEvery)
+	i := 0
+	for i < len(st.recent) && st.recent[i].Time.Before(cutoff) {
+		i++
+	}
+	st.recent = st.recent[i:]
+}
+
+func (p *Page) statusOf(id string) *status {
+	if st := p.status[id]; st != nil {
+		return st
+	}
+	return &status{}
+}
+
+// summary is the row of cards over the fleet: servers up and down, alerts
+// firing, plans that renew within seven days, and this month's spend.
+func (p *Page) summary(c *ui.Context, servers []fleet.Server) {
+	var online, offline int
+	var firing, due []string
+	for _, s := range servers {
+		st := p.statusOf(s.ID)
+		_, label := st.state()
+		switch label {
+		case "online":
+			online++
+		case "offline":
+			offline++
+		}
+		if st.firing() {
+			firing = append(firing, s.Name)
+		}
+		if sub, ok := p.o.Store.Plan(s.ID); ok && sub.Urgency(p.o.Today()) == renewal.Soon {
+			due = append(due, s.Name)
+		}
+	}
+	var counts []string
+	if online > 0 {
+		counts = append(counts, fmt.Sprintf("%d online", online))
+	}
+	if offline > 0 {
+		counts = append(counts, fmt.Sprintf("%d offline", offline))
+	}
+	if len(counts) == 0 {
+		counts = append(counts, "Checking…")
+	}
+	from, to := plan.Month(p.o.Today())
+	spend := plan.Amounts(renewal.Spend(p.o.Store.Plans, from, to))
+
+	ui.Row(c).Wrap().Gap(12).AlignItems(ui.Stretch).Children(func() {
+		stat(c, "Servers", count(len(servers), "server", "servers"), strings.Join(counts, " · "), theme.Good, false)
+		value, color := "None firing", theme.Good
+		if len(firing) > 0 {
+			value, color = fmt.Sprintf("%d firing", len(firing)), theme.Bad
+		}
+		stat(c, "Alerts", value, strings.Join(firing, ", "), color, len(firing) > 0)
+		value, color = "None", theme.Good
+		if len(due) > 0 {
+			value, color = count(len(due), "plan", "plans"), theme.Warn
+		}
+		stat(c, "Renew within 7 days", value, strings.Join(due, ", "), color, len(due) > 0)
+		if spend == "" {
+			spend = "Nothing due"
+		}
+		stat(c, "Spend this month", spend, "", theme.Good, false)
+	})
+}
+
+func count(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}
+
+// stat is one summary card: what it counts, the figure, and what makes it
+// up. The figure takes the status color only when it needs attention.
+func stat(c *ui.Context, caption, value, detail string, s theme.Status, attention bool) {
+	kit.Card(c).Width(200).Grow(1).Gap(4).Children(func() {
+		kit.Muted(c, caption).FontSize(12).FontWeight(600)
+		v := ui.Text(c, value).FontSize(20).FontWeight(700)
+		if attention {
+			v.TextColor(theme.Text(c, s))
+		}
+		if detail != "" {
+			kit.Muted(c, detail).Wrap()
+		}
+	})
+}
+
+func (p *Page) card(c *ui.Context, s fleet.Server) {
+	st := p.statusOf(s.ID)
+	kit.Card(c).Width(280).Grow(1).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, s.Name).FontSize(15).FontWeight(700).Grow(1).Shrink(1)
+			if st.firing() {
+				theme.Label(c, theme.Bad, "Alert firing")
 			}
-			ui.Text(c, label).FontWeight(700).TextColor(color)
+			color, label := st.state()
+			theme.Label(c, color, label)
+		})
+		kit.Muted(c, fmt.Sprintf("%s:%d", s.Host, s.Port))
+		if st.latest == nil {
+			kit.Muted(c, "No samples yet")
+		} else {
+			figures(c, *st.latest)
+		}
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			if sub, ok := p.o.Store.Plan(s.ID); ok {
+				plan.Badge(c, sub, p.o.Today())
+			} else {
+				kit.Muted(c, "No plan")
+			}
 			ui.Spacer(c)
 			if p.o.OnOpen != nil && ui.Button(c, "Open "+s.Name).Clicked() {
 				p.o.OnOpen(s.ID)
 			}
 		})
-		ui.Text(c, fmt.Sprintf("%s:%d", s.Host, s.Port)).TextColor(pal.Ink).Opacity(.7)
-		if st.latest == nil {
-			ui.Text(c, "No samples yet").TextColor(pal.Ink).Opacity(.7)
-		} else {
-			figures(c, pal, *st.latest)
-		}
-		if sub, ok := p.o.Store.Plan(s.ID); ok {
-			plan.Badge(c, sub, p.o.Today())
-		} else {
-			ui.Text(c, "No plan").TextColor(pal.Ink).Opacity(.7)
-		}
 	})
 }
 
-func figures(c *ui.Context, pal theme.Palette, s monitoring.Sample) {
-	ui.Row(c).Gap(16).Children(func() {
-		ui.Text(c, fmt.Sprintf("CPU %.0f%%", s.CPU)).TextColor(pal.Ink)
+func figures(c *ui.Context, s monitoring.Sample) {
+	ui.Column(c).Gap(2).Children(func() {
+		ui.Text(c, fmt.Sprintf("CPU %.0f%%", s.CPU))
 		if s.MemTotal > 0 {
-			ui.Text(c, fmt.Sprintf("Memory %s / %s", format.Bytes(s.MemUsed), format.Bytes(s.MemTotal))).TextColor(pal.Ink)
+			ui.Text(c, fmt.Sprintf("Memory %s / %s", format.Bytes(s.MemUsed), format.Bytes(s.MemTotal)))
 		}
 		if d, ok := rootDisk(s.Disks); ok {
-			ui.Text(c, fmt.Sprintf("Disk %s / %s", format.Bytes(d.Used), format.Bytes(d.Total))).TextColor(pal.Ink)
+			ui.Text(c, fmt.Sprintf("Disk %s / %s", format.Bytes(d.Used), format.Bytes(d.Total)))
 		}
 	})
 }
