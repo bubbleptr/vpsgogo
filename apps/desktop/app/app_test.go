@@ -262,15 +262,17 @@ func TestLeavingTheWizardDropsItsPendingResults(t *testing.T) {
 
 func TestSettingsOpenedWhileLoadingShowLoadedValues(t *testing.T) {
 	w := &walk{t: t, b: fake.New(), r: &async.Manual{}}
-	w.b.SaveSettings(context.Background(), services.Settings{Timezone: "Asia/Tokyo", AnthropicKey: "sk-ant-x"})
+	w.b.SaveSettings(context.Background(), services.Settings{Timezone: "Asia/Tokyo", MCP: true})
 	a := New(Options{Backend: w.b, Runner: w.r, Now: func() time.Time { return now }})
 	w.tt = ui.NewTester(a.View, 1280, 1000)
 	w.click("Settings")
 	w.flush()
-	w.want("Anthropic API key: set")
+	if a, ok := w.tt.AccessByRole(ui.RoleSwitch, "Let my agent use VPSGoGo"); !ok || !a.Checked {
+		t.Fatal("the MCP switch is not on")
+	}
 	w.click("Save")
 	w.flush()
-	if s := w.b.SavedSettings(); s.Timezone != "Asia/Tokyo" || s.AnthropicKey != "sk-ant-x" {
+	if s := w.b.SavedSettings(); s.Timezone != "Asia/Tokyo" || !s.MCP {
 		t.Fatalf("Save wrote %+v", s)
 	}
 }

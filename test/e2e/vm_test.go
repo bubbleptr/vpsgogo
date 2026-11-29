@@ -10,9 +10,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -20,14 +22,17 @@ import (
 	"time"
 
 	"github.com/bubbleptr/vpsgogo/apps/desktop/services"
+	"github.com/bubbleptr/vpsgogo/apps/desktop/services/mcpserver"
 	"github.com/bubbleptr/vpsgogo/packages/core/agentconfig"
 	"github.com/bubbleptr/vpsgogo/packages/core/fleet"
 	"github.com/bubbleptr/vpsgogo/packages/core/monitoring"
 	"github.com/bubbleptr/vpsgogo/packages/core/notify"
+	"github.com/bubbleptr/vpsgogo/packages/core/ops"
 	"github.com/bubbleptr/vpsgogo/packages/core/provisioning"
 	"github.com/bubbleptr/vpsgogo/packages/core/renewal"
 	"github.com/bubbleptr/vpsgogo/packages/core/sshx"
 	"github.com/bubbleptr/vpsgogo/packages/core/vault"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -448,6 +453,75 @@ func TestProvisionFreshVPS(t *testing.T) {
 		}
 		if out, _ := vmShell(t, "systemctl is-active gogo-agent"); out != "active" {
 			t.Errorf("gogo-agent is %q after the sync", out)
+		}
+	})
+	// What an agent sees through `vpsgogo mcp` (docs/SPEC.md §4.5.1).
+	t.Run("mcp", func(t *testing.T) {
+		sockDir, err := os.MkdirTemp("/tmp", "vg") // socket paths are short on macOS
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer os.RemoveAll(sockDir)
+		sock := filepath.Join(sockDir, "mcp", "mcp.sock")
+		l, err := services.OpenLive(ctx, services.LiveOptions{DataDir: dbDir, Vault: secrets, AgentBinary: agentBin, MCPSocket: sock})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer l.Close()
+		if err := l.SaveSettings(ctx, services.Settings{RemindHour: 9, MCP: true}); err != nil {
+			t.Fatal(err)
+		}
+
+		agentOut, bridgeIn := io.Pipe()
+		bridgeOut, agentIn := io.Pipe()
+		go func() { mcpserver.Bridge(sock, agentOut, agentIn); agentIn.Close() }()
+		cs, err := mcp.NewClient(&mcp.Implementation{Name: "e2e-agent", Version: "1"}, nil).
+			Connect(ctx, &mcp.IOTransport{Reader: bridgeOut, Writer: bridgeIn}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer cs.Close()
+		call := func(tool string, args map[string]any) string {
+			t.Helper()
+			res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: tool, Arguments: args})
+			if err != nil {
+				t.Fatalf("%s: %v", tool, err)
+			}
+			text := res.Content[0].(*mcp.TextContent).Text
+			if res.IsError {
+				t.Fatalf("%s: %s", tool, text)
+			}
+			return text
+		}
+
+		var facts ops.Facts
+		if err := json.Unmarshal([]byte(call("server_facts", map[string]any{"server": srv.Host})), &facts); err != nil {
+			t.Fatal(err)
+		}
+		if facts.OSID != "debian" || facts.OSVersion != "12" || facts.MemTotal == 0 || len(facts.Disks) == 0 {
+			t.Errorf("facts: %+v", facts)
+		}
+		sshd, agent := false, false
+		for _, s := range facts.Listening {
+			sshd = sshd || s.Port == 22 && s.Process == "sshd"
+			agent = agent || s.Process == "gogo-agent"
+		}
+		if !sshd || agent {
+			t.Errorf("listening (sshd on 22 %v, gogo-agent %v): %+v", sshd, agent, facts.Listening)
+		}
+		if !slices.Contains(facts.Services, "gogo-agent.service") || !facts.Firewall.Active {
+			t.Errorf("services %v, firewall %+v", facts.Services, facts.Firewall)
+		}
+
+		var servers []struct{ Name, Status string }
+		if err := json.Unmarshal([]byte(call("list_servers", nil)), &servers); err != nil {
+			t.Fatal(err)
+		}
+		if len(servers) != 1 || servers[0].Status != "online" {
+			t.Errorf("list_servers: %+v", servers)
+		}
+		if out := call("audit_log", nil); !strings.Contains(out, "server_facts") || !strings.Contains(out, "e2e-agent") {
+			t.Errorf("audit_log: %s", out)
 		}
 	})
 }

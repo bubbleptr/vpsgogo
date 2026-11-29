@@ -29,5 +29,19 @@ func TestBreached(t *testing.T) {
 		if got := Breached(tc.samples, r); got != tc.want {
 			t.Errorf("%s: Breached = %v, want %v", name, got, tc.want)
 		}
+		if got := Active(tc.samples, r); (len(got) > 0) != tc.want {
+			t.Errorf("%s: Active = %q, Breached = %v", name, got, tc.want)
+		}
+	}
+}
+
+func TestActiveNamesEachAlert(t *testing.T) {
+	t0 := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	s := Sample{Time: t0, CPU: 10, MemUsed: 95, MemTotal: 100,
+		Disks: []Disk{{Mount: "/", Used: 90, Total: 100}, {Mount: "/data", Used: 10, Total: 100}}}
+	got := Active([]Sample{s}, DefaultRules())
+	want := []string{"Disk / 90%", "Memory 95%"}
+	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+		t.Errorf("Active = %q, want %q", got, want)
 	}
 }

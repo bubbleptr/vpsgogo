@@ -116,7 +116,7 @@ func (p *Provisioner) Run(ctx context.Context, id, rootPassword string) error {
 		if err != nil {
 			return false, err
 		}
-		return false, parseOSRelease(out).supported()
+		return false, ParseOSRelease(out).supported()
 	}); err != nil {
 		return err
 	}

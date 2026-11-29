@@ -20,11 +20,12 @@ import (
 	"github.com/bubbleptr/vpsgogo/packages/core/vault"
 )
 
-// Vault keys of the settings that hold secrets.
-const (
-	channelsKey     = "settings/channels"
-	anthropicKeyKey = "settings/anthropic-key"
-)
+// channelsKey is the vault key of the channels, which hold secrets.
+const channelsKey = "settings/channels"
+
+// oldAPIKeyKey held the API key of the built-in agent, since removed
+// (docs/adr/0001-mcp-instead-of-built-in-agent.md). SaveSettings deletes it.
+const oldAPIKeyKey = "settings/anthropic-key"
 
 const settingsFile = "settings.json"
 
@@ -32,6 +33,7 @@ const settingsFile = "settings.json"
 type storedSettings struct {
 	Timezone   string `json:"timezone,omitempty"`
 	RemindHour *int   `json:"remindHour,omitempty"` // nil: 9
+	MCP        bool   `json:"mcp,omitempty"`
 }
 
 func (s storedSettings) hour() int {
@@ -50,15 +52,12 @@ func (l *Live) Settings(ctx context.Context) (Settings, error) {
 	if err != nil {
 		return Settings{}, err
 	}
-	key, err := l.vault.Get(anthropicKeyKey)
-	if err != nil && !errors.Is(err, vault.ErrNotFound) {
-		return Settings{}, fmt.Errorf("services: read the Anthropic key: %w", err)
-	}
-	return Settings{Timezone: st.Timezone, RemindHour: st.hour(), Channels: chans, AnthropicKey: string(key)}, nil
+	return Settings{Timezone: st.Timezone, RemindHour: st.hour(), Channels: chans, MCP: st.MCP}, nil
 }
 
-// SaveSettings checks s, stores it, and syncs the channels and agent.json
-// to every provisioned server.
+// SaveSettings checks s, stores it, starts or stops the MCP server when s
+// turns it on or off, and syncs the channels and agent.json to every
+// provisioned server.
 func (l *Live) SaveSettings(ctx context.Context, s Settings) error {
 	if s.RemindHour < 0 || s.RemindHour > 23 {
 		return fmt.Errorf("services: remind hour %d is not an hour of the day", s.RemindHour)
@@ -72,14 +71,31 @@ func (l *Live) SaveSettings(ctx context.Context, s Settings) error {
 		return err
 	}
 
-	if err := l.saveStored(storedSettings{Timezone: s.Timezone, RemindHour: &s.RemindHour}); err != nil {
+	old, err := l.storedSettings()
+	if err != nil {
+		return err
+	}
+	st := storedSettings{Timezone: s.Timezone, RemindHour: &s.RemindHour, MCP: s.MCP}
+	if err := l.saveStored(st); err != nil {
 		return err
 	}
 	if err := l.setSecret(channelsKey, s.Channels, len(s.Channels) > 0); err != nil {
 		return fmt.Errorf("services: store the channels: %w", err)
 	}
-	if err := l.setSecret(anthropicKeyKey, s.AnthropicKey, s.AnthropicKey != ""); err != nil {
-		return fmt.Errorf("services: store the Anthropic key: %w", err)
+	if err := l.vault.Delete(oldAPIKeyKey); err != nil && !errors.Is(err, vault.ErrNotFound) {
+		return fmt.Errorf("services: delete the old API key: %w", err)
+	}
+	// applyMCP does nothing when the server is already as asked, so saving
+	// again retries a start that failed at launch.
+	if err := l.applyMCP(s.MCP); err != nil {
+		// Keep the stored setting as it was, so saving again retries.
+		st.MCP = old.MCP
+		l.saveStored(st)
+		verb := "stop"
+		if s.MCP {
+			verb = "start"
+		}
+		return fmt.Errorf("services: %s the MCP server: %w", verb, err)
 	}
 
 	servers, err := l.fleet.List(ctx)

@@ -1,3 +1,11 @@
-// Package skills embeds the built-in install skills (one SKILL.md directory
-// each). See docs/SPEC.md §4.5.
+// Package skills holds the Agent Skills VPSGoGo ships for the user's own
+// agent (one SKILL.md directory each), embedded so the app can install
+// them. See docs/SPEC.md §4.5.2.
 package skills
+
+import "embed"
+
+// FS holds every skill directory, such as vpsgogo/SKILL.md.
+//
+//go:embed */SKILL.md
+var FS embed.FS

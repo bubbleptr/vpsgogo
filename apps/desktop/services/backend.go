@@ -64,6 +64,7 @@ type Settings struct {
 	// RemindHour is when reminders go out, 0–23.
 	RemindHour int
 	Channels   []notify.ChannelConfig
-	// AnthropicKey is the Claude API key for skills (BYOK); empty when unset.
-	AnthropicKey string
+	// MCP lets the user's own agent use VPSGoGo through the MCP server
+	// (docs/SPEC.md §4.5.1). Off until the user turns it on.
+	MCP bool
 }

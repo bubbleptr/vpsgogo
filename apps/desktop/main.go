@@ -2,11 +2,14 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
+	"os"
 
 	"github.com/bubbleptr/vpsgogo/apps/desktop/app"
 	agentbin "github.com/bubbleptr/vpsgogo/apps/desktop/embed"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/services"
+	"github.com/bubbleptr/vpsgogo/apps/desktop/services/mcpserver"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/async"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/theme"
 	"github.com/egoist/mygo"
@@ -17,8 +20,15 @@ import (
 var version = "0.1.0-dev"
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "mcp" {
+		os.Exit(mcpBridge())
+	}
 	mygo.App.WhenReady(func() {
 		dir, err := mygo.App.Path(mygo.PathUserData)
+		if err != nil {
+			log.Fatal(err)
+		}
+		sock, err := mcpserver.SocketPath()
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -26,9 +36,14 @@ func main() {
 			DataDir:     dir,
 			Vault:       services.Keychain{},
 			AgentBinary: agentbin.Binary,
+			MCPSocket:   sock,
+			Version:     version,
 		})
 		if err != nil {
 			log.Fatal(err)
+		}
+		if err := backend.StartMCP(); err != nil {
+			log.Printf("MCP server: %v", err)
 		}
 		// Results of background work wait for the window, then apply on its
 		// thread.
@@ -53,4 +68,18 @@ func main() {
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// mcpBridge is `vpsgogo mcp`, which an agent runs as its MCP server: it
+// connects stdin and stdout to the running app. It opens no window.
+func mcpBridge() int {
+	sock, err := mcpserver.SocketPath()
+	if err == nil {
+		err = mcpserver.Bridge(sock, os.Stdin, os.Stdout)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "vpsgogo mcp:", err)
+		return 1
+	}
+	return 0
 }

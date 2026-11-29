@@ -16,8 +16,9 @@ import (
 
 const (
 	hookURL = "https://hooks.example.com/s3cr3t-path"
-	apiKey  = "sk-ant-test-key-123"
 	botTok  = "123456:bot-token-secret"
+
+	mcpCommand = "/Applications/VPS GoGo.app/Contents/MacOS/vpsgogo mcp"
 )
 
 type rig struct {
@@ -32,7 +33,7 @@ type rig struct {
 func newRig(t *testing.T, saved services.Settings) *rig {
 	g := &rig{t: t, b: fake.New(), r: &async.Manual{}, s: &store.Store{Loaded: true, Settings: saved}}
 	g.p = New(Options{Backend: g.b, Runner: g.r, Store: g.s,
-		Info: services.AppInfo{Version: "0.1.0-test", OS: "darwin", Arch: "arm64"}})
+		Info: services.AppInfo{Version: "0.1.0-test", OS: "darwin", Arch: "arm64", MCPCommand: mcpCommand}})
 	g.p.Open()
 	g.tt = ui.NewTester(g.p.View, 1200, 1400)
 	return g
@@ -76,7 +77,7 @@ func (g *rig) noSecrets() {
 		shown = append(shown, a.Value)
 	}
 	for _, s := range shown {
-		for _, secret := range []string{hookURL, apiKey, botTok, "s3cr3t"} {
+		for _, secret := range []string{hookURL, botTok, "s3cr3t"} {
 			if strings.Contains(s, secret) {
 				g.t.Fatalf("a secret shows in %q", s)
 			}
@@ -86,7 +87,7 @@ func (g *rig) noSecrets() {
 
 func TestShowsAppInfoAndDefaults(t *testing.T) {
 	g := newRig(t, services.Settings{RemindHour: 9})
-	g.want("VPSGoGo v0.1.0-test · darwin/arm64", "Anthropic API key: not set", "No channels yet")
+	g.want("VPSGoGo v0.1.0-test · darwin/arm64", "No channels yet")
 }
 
 func TestWebhookTestAndSave(t *testing.T) {
@@ -168,18 +169,28 @@ func TestSMTPRecipients(t *testing.T) {
 	}
 }
 
-func TestAnthropicKeySetAndClear(t *testing.T) {
-	g := newRig(t, services.Settings{})
-	g.typeInto("New API key", apiKey)
-	g.click("Set key")
-	g.want("Anthropic API key: set")
+func TestMCPSwitchShowsHowToConnectAndSaves(t *testing.T) {
+	g := newRig(t, services.Settings{RemindHour: 9})
+	const label = "Let my agent use VPSGoGo"
+	const line = "claude mcp add vpsgogo -- '/Applications/VPS GoGo.app/Contents/MacOS/vpsgogo' mcp"
+	if a, ok := g.tt.AccessByRole(ui.RoleSwitch, label); !ok || a.Checked {
+		t.Fatalf("the switch is not there and off: %+v %v", a, ok)
+	}
+	if g.tt.HasText(line) {
+		t.Fatal("shows how to connect while off")
+	}
+	g.click(label)
+	if a, _ := g.tt.AccessByRole(ui.RoleSwitch, label); !a.Checked {
+		t.Fatal("the switch did not turn on")
+	}
+	g.want("'/Applications/VPS GoGo.app/Contents/MacOS/vpsgogo' mcp", line)
+	g.click("Copy Claude Code command")
 	g.click("Save")
 	g.flush()
-	if g.b.SavedSettings().AnthropicKey != apiKey {
-		t.Fatal("the key was not saved")
+	g.want("Settings saved")
+	if !g.b.SavedSettings().MCP || !g.s.Settings.MCP {
+		t.Fatalf("saved %+v", g.b.SavedSettings())
 	}
-	g.click("Clear key")
-	g.want("Anthropic API key: not set")
 }
 
 func TestUnknownTimezone(t *testing.T) {
