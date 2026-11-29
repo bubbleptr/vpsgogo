@@ -60,8 +60,11 @@ func (l *Live) Facts(ctx context.Context, id string) (ops.Facts, error) {
 
 // Secrets are the channels' tokens, passwords and URLs, which may hold
 // tokens too.
-func (l *Live) Secrets(context.Context) []string {
-	chans, _ := l.channels()
+func (l *Live) Secrets(context.Context) ([]string, error) {
+	chans, err := l.channels()
+	if err != nil {
+		return nil, err
+	}
 	var out []string
 	for _, ch := range chans {
 		out = append(out, ch.Token, ch.Password)
@@ -69,7 +72,7 @@ func (l *Live) Secrets(context.Context) []string {
 			out = append(out, ch.URL)
 		}
 	}
-	return out
+	return out, nil
 }
 
 // Today is the date in the user's timezone, or the system's.

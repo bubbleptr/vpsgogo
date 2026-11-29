@@ -73,7 +73,7 @@ func readOnly(title string) *mcp.ToolAnnotations {
 func (t *tools) register(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "list_servers",
-		Description: "Lists the user's servers with their status (online, offline, not provisioned), current alerts, CPU, memory and disk use, and days until renewal. " + alertsNote,
+		Description: "Lists the user's servers with their status (online, offline, not provisioned), current alerts, CPU, memory and disk use, and days until renewal. A server counts as offline as soon as one attempt to reach it fails; the dashboard waits for three. " + alertsNote,
 		Annotations: readOnly("List servers"),
 	}, handler(t.listServers))
 	mcp.AddTool(s, &mcp.Tool{

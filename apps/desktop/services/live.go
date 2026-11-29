@@ -136,6 +136,11 @@ func OpenLive(ctx context.Context, o LiveOptions) (*Live, error) {
 		dial:        o.Dial,
 		systemZone:  systemZone,
 	}
+	// The built-in agent's API key is gone; so is its secret.
+	if err := o.Vault.Delete(oldAPIKeyKey); err != nil && !errors.Is(err, vault.ErrNotFound) {
+		l.Close()
+		return nil, fmt.Errorf("services: delete the old API key: %w", err)
+	}
 	return l, nil
 }
 

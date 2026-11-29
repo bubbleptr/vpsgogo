@@ -86,7 +86,9 @@ func (l *Live) SaveSettings(ctx context.Context, s Settings) error {
 		return fmt.Errorf("services: delete the old API key: %w", err)
 	}
 	// applyMCP does nothing when the server is already as asked, so saving
-	// again retries a start that failed at launch.
+	// again retries a start that failed at launch. A failure does not stop
+	// the sync below.
+	var mcpErr error
 	if err := l.applyMCP(s.MCP); err != nil {
 		// Keep the stored setting as it was, so saving again retries.
 		st.MCP = old.MCP
@@ -95,18 +97,21 @@ func (l *Live) SaveSettings(ctx context.Context, s Settings) error {
 		if s.MCP {
 			verb = "start"
 		}
-		return fmt.Errorf("services: %s the MCP server: %w", verb, err)
+		mcpErr = fmt.Errorf("services: %s the MCP server: %w", verb, err)
 	}
 
 	servers, err := l.fleet.List(ctx)
 	if err != nil {
-		return err
+		return errors.Join(mcpErr, err)
 	}
 	ids := make([]string, len(servers))
 	for i, srv := range servers {
 		ids[i] = srv.ID
 	}
-	return l.sync(ctx, ids, true)
+	if err := l.sync(ctx, ids, true); err != nil {
+		return errors.Join(mcpErr, err)
+	}
+	return mcpErr
 }
 
 // setSecret stores v under key (a string as is, anything else as JSON), or

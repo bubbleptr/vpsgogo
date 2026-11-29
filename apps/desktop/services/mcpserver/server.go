@@ -31,8 +31,8 @@ type Source interface {
 	// Facts runs ops.FactsScript on the server.
 	Facts(ctx context.Context, id string) (ops.Facts, error)
 	// Secrets are the values to redact wherever they appear: channel
-	// tokens, passwords and webhook URLs.
-	Secrets(ctx context.Context) []string
+	// tokens, passwords and webhook URLs. On an error no result goes out.
+	Secrets(ctx context.Context) ([]string, error)
 	// Today is the date in the user's timezone.
 	Today() renewal.Date
 }
@@ -67,7 +67,11 @@ func (t *tools) guard(next mcp.MethodHandler) mcp.MethodHandler {
 		if method != "tools/call" || !ok {
 			return next(ctx, method, req)
 		}
-		red := ops.NewRedactor(t.o.Source.Secrets(ctx)...)
+		secrets, err := t.o.Source.Secrets(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("vpsgogo: could not read the secrets to redact, so nothing is returned: %w", err)
+		}
+		red := ops.NewRedactor(secrets...)
 		res, err := next(ctx, method, req)
 		var out *mcp.CallToolResult
 		if err == nil {
@@ -83,6 +87,7 @@ func (t *tools) guard(next mcp.MethodHandler) mcp.MethodHandler {
 			entry.Client = info.ClientInfo.Name
 		}
 		entry.Server, entry.ServerID = t.serverOf(ctx, call.Params.Arguments)
+		entry.Server = red.Redact(entry.Server) // an unknown name is the caller's text
 		switch {
 		case err != nil:
 			entry.Error = red.Redact(err.Error())

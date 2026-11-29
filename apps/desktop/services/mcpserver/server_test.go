@@ -34,7 +34,8 @@ type fakeSource struct {
 	down     map[string]bool
 	facts    ops.Facts
 	plans    []renewal.Subscription
-	sinces   []time.Time
+	sinces    []time.Time
+	vaultDown bool
 	factsFor []string
 }
 
@@ -42,7 +43,12 @@ func (f *fakeSource) Servers(context.Context) ([]fleet.Server, error) { return f
 func (f *fakeSource) Plans(context.Context) ([]renewal.Subscription, error) {
 	return f.plans, nil
 }
-func (f *fakeSource) Secrets(context.Context) []string { return []string{botToken} }
+func (f *fakeSource) Secrets(context.Context) ([]string, error) {
+	if f.vaultDown {
+		return nil, errors.New("keychain locked")
+	}
+	return []string{botToken}, nil
+}
 func (f *fakeSource) Today() renewal.Date              { return renewal.DateOf(now) }
 func (f *fakeSource) History(_ context.Context, id string, since time.Time) ([]monitoring.Sample, error) {
 	f.mu.Lock()
@@ -291,7 +297,7 @@ func TestServerFactsAndRedaction(t *testing.T) {
 
 	entries, _ := r.log.List(context.Background(), audit.Query{})
 	for _, e := range entries {
-		if strings.Contains(e.Args, botToken) || strings.Contains(e.Error, botToken) {
+		if strings.Contains(e.Args, botToken) || strings.Contains(e.Error, botToken) || strings.Contains(e.Server, botToken) {
 			t.Errorf("the audit log holds a secret: %+v", e)
 		}
 	}
@@ -441,4 +447,14 @@ func TestHostAndBridge(t *testing.T) {
 		t.Fatalf("stale socket: %v", err)
 	}
 	h.Close()
+}
+
+// Without the known secrets, a result could carry one: it is withheld.
+func TestResultWithheldWhenSecretsCannotBeRead(t *testing.T) {
+	r := newRig(t)
+	r.src.vaultDown = true
+	res, err := r.cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "list_servers"})
+	if err == nil {
+		t.Errorf("result returned unredacted: %+v", res)
+	}
 }
