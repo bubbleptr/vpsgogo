@@ -28,15 +28,15 @@ var now = time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
 const botToken = "123456:telegram-bot-token"
 
 type fakeSource struct {
-	mu       sync.Mutex
-	servers  []fleet.Server
-	samples  map[string][]monitoring.Sample
-	down     map[string]bool
-	facts    ops.Facts
-	plans    []renewal.Subscription
+	mu        sync.Mutex
+	servers   []fleet.Server
+	samples   map[string][]monitoring.Sample
+	down      map[string]bool
+	facts     ops.Facts
+	plans     []renewal.Subscription
 	sinces    []time.Time
 	vaultDown bool
-	factsFor []string
+	factsFor  []string
 }
 
 func (f *fakeSource) Servers(context.Context) ([]fleet.Server, error) { return f.servers, nil }
@@ -49,7 +49,7 @@ func (f *fakeSource) Secrets(context.Context) ([]string, error) {
 	}
 	return []string{botToken}, nil
 }
-func (f *fakeSource) Today() renewal.Date              { return renewal.DateOf(now) }
+func (f *fakeSource) Today() renewal.Date { return renewal.DateOf(now) }
 func (f *fakeSource) History(_ context.Context, id string, since time.Time) ([]monitoring.Sample, error) {
 	f.mu.Lock()
 	f.sinces = append(f.sinces, since)

@@ -147,3 +147,41 @@ func TestOpenLiveDropsTheOldAPIKey(t *testing.T) {
 		t.Errorf("the old key is still in the vault: %v", err)
 	}
 }
+
+// failingVault cannot store: the keychain is locked.
+type failingVault struct{ *vault.Memory }
+
+func (failingVault) Set(string, []byte) error { return errors.New("keychain locked") }
+
+// Turning MCP off must stop the server even when saving the channels fails.
+func TestTurningMCPOffStopsTheServerWhenTheKeychainFails(t *testing.T) {
+	sockDir, err := os.MkdirTemp("/tmp", "vg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(sockDir) })
+	sock := filepath.Join(sockDir, "mcp", "mcp.sock")
+	v := &failingVault{vault.NewMemory()}
+	l, err := OpenLive(context.Background(), LiveOptions{
+		DataDir: t.TempDir(), Vault: v, MCPSocket: sock,
+		AgentBinary: func(string) ([]byte, error) { return nil, nil },
+		Dial:        noDial(t),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	if err := l.SaveSettings(context.Background(), Settings{RemindHour: 9, MCP: true}); err != nil {
+		t.Fatal(err) // no channels: nothing to store
+	}
+	if !reachable(sock) {
+		t.Fatal("MCP did not start")
+	}
+	ch := []notify.ChannelConfig{{Type: "ntfy", URL: "https://ntfy.sh/x"}}
+	if err := l.SaveSettings(context.Background(), Settings{RemindHour: 9, Channels: ch}); err == nil {
+		t.Fatal("the keychain failure was not reported")
+	}
+	if reachable(sock) {
+		t.Error("settings say MCP is off, but agents still reach it")
+	}
+}

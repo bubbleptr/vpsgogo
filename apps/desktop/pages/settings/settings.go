@@ -267,10 +267,8 @@ func shellCommand(cmd string) string {
 	if i := strings.LastIndex(cmd, " "); i >= 0 {
 		exe, arg = cmd[:i], cmd[i:]
 	}
-	if strings.ContainsAny(exe, " '") {
-		exe = "'" + strings.ReplaceAll(exe, "'", `'\''`) + "'"
-	}
-	return exe + arg
+	// Always quoted: a folder name may hold any character the shell reads.
+	return "'" + strings.ReplaceAll(exe, "'", `'\''`) + "'" + arg
 }
 
 func (p *Page) save() {

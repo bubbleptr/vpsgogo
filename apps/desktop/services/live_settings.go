@@ -79,15 +79,10 @@ func (l *Live) SaveSettings(ctx context.Context, s Settings) error {
 	if err := l.saveStored(st); err != nil {
 		return err
 	}
-	if err := l.setSecret(channelsKey, s.Channels, len(s.Channels) > 0); err != nil {
-		return fmt.Errorf("services: store the channels: %w", err)
-	}
-	if err := l.vault.Delete(oldAPIKeyKey); err != nil && !errors.Is(err, vault.ErrNotFound) {
-		return fmt.Errorf("services: delete the old API key: %w", err)
-	}
 	// applyMCP does nothing when the server is already as asked, so saving
-	// again retries a start that failed at launch. A failure does not stop
-	// the sync below.
+	// again retries a start that failed at launch. It runs before the
+	// channels are stored, so a keychain failure cannot leave it on after
+	// the user turned it off; its own failure does not stop the sync below.
 	var mcpErr error
 	if err := l.applyMCP(s.MCP); err != nil {
 		// Keep the stored setting as it was, so saving again retries.
@@ -98,6 +93,12 @@ func (l *Live) SaveSettings(ctx context.Context, s Settings) error {
 			verb = "start"
 		}
 		mcpErr = fmt.Errorf("services: %s the MCP server: %w", verb, err)
+	}
+	if err := l.setSecret(channelsKey, s.Channels, len(s.Channels) > 0); err != nil {
+		return errors.Join(mcpErr, fmt.Errorf("services: store the channels: %w", err))
+	}
+	if err := l.vault.Delete(oldAPIKeyKey); err != nil && !errors.Is(err, vault.ErrNotFound) {
+		return errors.Join(mcpErr, fmt.Errorf("services: delete the old API key: %w", err))
 	}
 
 	servers, err := l.fleet.List(ctx)
