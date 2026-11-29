@@ -422,7 +422,7 @@ func (p *Page) deletePlan() {
 
 func (p *Page) remove(c *ui.Context, name string) {
 	ui.Divider(c)
-	if ui.Button(c, "Remove server").Clicked() {
+	if ui.Button(c, "Remove server").AlignSelf(ui.Start).Clicked() {
 		p.confirming = true
 	}
 	if p.removeErr != "" {
