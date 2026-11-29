@@ -46,6 +46,8 @@ type Backend struct {
 	// store their change and then return it in a *services.SyncError, as
 	// the live backend does when an agent cannot be reached.
 	SyncErr error
+	// InstallCLIErr fails every InstallCLI while set.
+	InstallCLIErr error
 
 	servers    []fleet.Server
 	plans      map[string]renewal.Subscription
@@ -355,4 +357,17 @@ func (b *Backend) TestChannel(ctx context.Context, ch notify.ChannelConfig) erro
 	defer b.mu.Unlock()
 	b.record("TestChannel", ch.Type)
 	return b.TestChannelErr
+}
+
+// CLIPath is where the fake installs the command line tool.
+const CLIPath = "/Users/test/.local/bin/vpsgogo"
+
+func (b *Backend) InstallCLI(ctx context.Context) (string, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.record("InstallCLI")
+	if b.InstallCLIErr != nil {
+		return "", b.InstallCLIErr
+	}
+	return CLIPath, nil
 }
