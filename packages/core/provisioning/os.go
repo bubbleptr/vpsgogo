@@ -17,7 +17,8 @@ type OS struct {
 	Pretty    string
 }
 
-func parseOSRelease(s string) OS {
+// ParseOSRelease reads the fields of /etc/os-release that VPSGoGo uses.
+func ParseOSRelease(s string) OS {
 	var o OS
 	for _, line := range strings.Split(s, "\n") {
 		k, v, ok := strings.Cut(strings.TrimSpace(line), "=")

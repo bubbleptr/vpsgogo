@@ -1,0 +1,69 @@
+@@os
+PRETTY_NAME="Debian GNU/Linux 12 (bookworm)"
+NAME="Debian GNU/Linux"
+VERSION_ID="12"
+VERSION="12 (bookworm)"
+VERSION_CODENAME=bookworm
+ID=debian
+HOME_URL="https://www.debian.org/"
+SUPPORT_URL="https://www.debian.org/support"
+BUG_REPORT_URL="https://bugs.debian.org/"
+@@arch
+aarch64
+@@kernel
+6.1.0-49-cloud-arm64
+@@uptime
+149.70 282.60
+@@mem
+MemTotal:        2032916 kB
+MemAvailable:    1741872 kB
+SwapTotal:             0 kB
+SwapFree:              0 kB
+@@disk
+Filesystem                1-blocks         Used   Available Capacity Mounted on
+/dev/vda1              10356146176   1544761344  8339673088      16% /
+/dev/vda15               132872192     12541952   120330240      10% /boot/efi
+lima-49b6ab89df4fd355 494384795648 424122236928 70262558720      86% /Users/someone
+/dev/vdb                  19767296     19767296           0     100% /mnt/lima-cidata
+@@listen
+udp UNCONN 0      0             127.0.0.54:53    0.0.0.0:* users:(("systemd-resolve",pid=618,fd=20))
+udp UNCONN 0      0          127.0.0.53%lo:53    0.0.0.0:* users:(("systemd-resolve",pid=618,fd=18))
+udp UNCONN 0      0      192.168.5.15%eth0:68    0.0.0.0:* users:(("systemd-network",pid=354,fd=18))
+udp UNCONN 0      0                0.0.0.0:5353  0.0.0.0:* users:(("systemd-resolve",pid=618,fd=24))
+udp UNCONN 0      0                0.0.0.0:5355  0.0.0.0:* users:(("systemd-resolve",pid=618,fd=11))
+udp UNCONN 0      0                   [::]:5353     [::]:* users:(("systemd-resolve",pid=618,fd=25))
+udp UNCONN 0      0                   [::]:5355     [::]:* users:(("systemd-resolve",pid=618,fd=13))
+tcp LISTEN 0      4096           127.0.0.1:42607 0.0.0.0:* users:(("containerd",pid=2211,fd=10))    
+tcp LISTEN 0      4096          127.0.0.54:53    0.0.0.0:* users:(("systemd-resolve",pid=618,fd=21))
+tcp LISTEN 0      4096           127.0.0.1:3001  0.0.0.0:* users:(("docker-proxy",pid=2522,fd=4))   
+tcp LISTEN 0      128              0.0.0.0:22    0.0.0.0:* users:(("sshd",pid=468,fd=3))            
+tcp LISTEN 0      4096             0.0.0.0:5355  0.0.0.0:* users:(("systemd-resolve",pid=618,fd=12))
+tcp LISTEN 0      4096       127.0.0.53%lo:53    0.0.0.0:* users:(("systemd-resolve",pid=618,fd=19))
+tcp LISTEN 0      128                 [::]:22       [::]:* users:(("sshd",pid=468,fd=4))            
+tcp LISTEN 0      4096                [::]:5355     [::]:* users:(("systemd-resolve",pid=618,fd=14))
+@@services
+containerd.service          loaded active running containerd container runtime
+dbus.service                loaded active running D-Bus System Message Bus
+docker.service              loaded active running Docker Application Container Engine
+getty@tty1.service          loaded active running Getty on tty1
+lima-guestagent.service     loaded active running lima-guestagent
+ssh.service                 loaded active running OpenBSD Secure Shell server
+systemd-journald.service    loaded active running Journal Service
+systemd-logind.service      loaded active running User Login Management
+systemd-networkd.service    loaded active running Network Configuration
+systemd-resolved.service    loaded active running Network Name Resolution
+systemd-timesyncd.service   loaded active running Network Time Synchronization
+systemd-udevd.service       loaded active running Rule-based Manager for Device Events and Files
+unattended-upgrades.service loaded active running Unattended Upgrades Shutdown
+user@501.service            loaded active running User Manager for UID 501
+@@containers
+{"Command":"\"/docker-entrypoint.sh nginx -g 'daemon off;'\"","CreatedAt":"2026-11-29 21:39:34 +0800 +08","ID":"27635c081a0669fa81ac055d1082b5d950951cdc1c169175f6aec007e15b363f","Image":"nginx:alpine","Labels":"maintainer=NGINX Docker Maintainers \u003cdocker-maint@nginx.com\u003e","LocalVolumes":"0","Mounts":"","Names":"kuma","Networks":"bridge","Ports":"127.0.0.1:3001-\u003e80/tcp","RunningFor":"4 seconds ago","Size":"1.09kB (virtual 68.5MB)","State":"running","Status":"Up 3 seconds"}
+@@firewall
+Status: active
+
+To                         Action      From
+--                         ------      ----
+22/tcp                     ALLOW       Anywhere                  
+22/tcp (v6)                ALLOW       Anywhere (v6)             
+
+@@end

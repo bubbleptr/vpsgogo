@@ -68,15 +68,15 @@ func TestSettingsRoundTripKeepsSecretsInTheVault(t *testing.T) {
 	l := openLive(t, dir, v, noDial(t))
 
 	got, err := l.Settings(ctx)
-	if err != nil || got.RemindHour != 9 || got.Timezone != "" || len(got.Channels) != 0 || got.AnthropicKey != "" {
+	if err != nil || got.RemindHour != 9 || got.Timezone != "" || len(got.Channels) != 0 || got.MCP {
 		t.Fatalf("defaults: %+v %v", got, err)
 	}
 
 	want := Settings{
-		Timezone:     "Asia/Tokyo",
-		RemindHour:   0,
-		Channels:     []notify.ChannelConfig{{Type: "telegram", Token: "TG-SECRET-123", ChatID: "42"}},
-		AnthropicKey: "sk-ant-SECRET-456",
+		Timezone:   "Asia/Tokyo",
+		RemindHour: 0,
+		Channels:   []notify.ChannelConfig{{Type: "telegram", Token: "TG-SECRET-123", ChatID: "42"}},
+		MCP:        true,
 	}
 	if err := l.SaveSettings(ctx, want); err != nil {
 		t.Fatal(err)
@@ -85,12 +85,12 @@ func TestSettingsRoundTripKeepsSecretsInTheVault(t *testing.T) {
 	l.Close()
 	l = openLive(t, dir, v, noDial(t))
 	got, err = l.Settings(ctx)
-	if err != nil || got.Timezone != "Asia/Tokyo" || got.RemindHour != 0 || got.AnthropicKey != want.AnthropicKey ||
+	if err != nil || got.Timezone != "Asia/Tokyo" || got.RemindHour != 0 || !got.MCP ||
 		len(got.Channels) != 1 || !reflect.DeepEqual(got.Channels, want.Channels) {
 		t.Fatalf("read back %+v %v", got, err)
 	}
 
-	for _, secret := range []string{"TG-SECRET-123", "sk-ant-SECRET-456"} {
+	for _, secret := range []string{"TG-SECRET-123"} {
 		filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
 			if err == nil && !d.IsDir() {
 				if b, _ := os.ReadFile(p); bytes.Contains(b, []byte(secret)) {
@@ -108,10 +108,23 @@ func TestSettingsRoundTripKeepsSecretsInTheVault(t *testing.T) {
 	if err := l.SaveSettings(ctx, Settings{RemindHour: 9}); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{channelsKey, anthropicKeyKey} {
-		if _, err := v.Get(k); !errors.Is(err, vault.ErrNotFound) {
-			t.Errorf("%s after clearing: %v", k, err)
-		}
+	if _, err := v.Get(channelsKey); !errors.Is(err, vault.ErrNotFound) {
+		t.Errorf("channels after clearing: %v", err)
+	}
+	if got, _ := l.Settings(ctx); got.MCP {
+		t.Error("MCP stayed on after a save that turned it off")
+	}
+}
+
+func TestSaveSettingsDropsTheOldAPIKey(t *testing.T) {
+	v := vault.NewMemory()
+	v.Set(oldAPIKeyKey, []byte("OLD-KEY-SECRET"))
+	l := openLive(t, t.TempDir(), v, noDial(t))
+	if err := l.SaveSettings(context.Background(), Settings{RemindHour: 9}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := v.Get(oldAPIKeyKey); !errors.Is(err, vault.ErrNotFound) {
+		t.Errorf("the old key is still in the vault: %v", err)
 	}
 }
 

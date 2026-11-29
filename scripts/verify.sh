@@ -76,6 +76,24 @@ m5b() {
   echo "screens: $root/build/screens"
 }
 
+m6() {
+  step go vet -tags vm ./...
+  step go mod verify
+  # Facts parsed from the VM's real output and run as one fixed script;
+  # redaction; the audit log; the dashboard's alert rules as a list.
+  step go test -race -count=1 -v ./packages/core/ops/... ./packages/core/audit/... ./packages/core/monitoring/... ./packages/skills/...
+  # The MCP tools over an in-process client: no commands or paths taken,
+  # redacted and bounded results, every call audited, the socket host and
+  # the stdio bridge; the setting that turns it on; and the app binary's
+  # `mcp` subcommand failing fast when the app is not running.
+  step go test -race -count=1 -v ./apps/desktop/services/... ./apps/desktop/
+  step go test -race -count=1 ./apps/desktop/...
+  step scripts/build-agent.sh
+  # Recreates the lima VM, provisions it, and calls server_facts,
+  # list_servers and audit_log through the stdio bridge; local only.
+  step go test -tags vm -count=1 -v -timeout 40m ./test/e2e/...
+}
+
 case "${1:-}" in
   M0) m0 ;;
   M1) m1 ;;
@@ -84,7 +102,8 @@ case "${1:-}" in
   M4) m4 ;;
   M5a) m5a ;;
   M5b) m5b ;;
-  *) echo "usage: $0 M0|M1|M2|M3|M4|M5a|M5b   (later milestones are added as they are built)" >&2; exit 2 ;;
+  M6) m6 ;;
+  *) echo "usage: $0 M0|M1|M2|M3|M4|M5a|M5b|M6   (later milestones are added as they are built)" >&2; exit 2 ;;
 esac
 
 echo

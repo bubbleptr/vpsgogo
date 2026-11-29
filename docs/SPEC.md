@@ -99,7 +99,7 @@ Go：仓库根一个 module（`github.com/bubbleptr/vpsgogo`），所以 `go bui
 | 本地数据 | mygo `sqlite` 插件（无 cgo），Go 侧 `sqlite.Open(ctx, path, sqlite.OpenOptions{})`（M0 已核实） | 服务器、续费、审计日志 |
 | 机密 | `mygo.Secrets.Set/Get`（macOS 钥匙串 / libsecret / Windows 凭据管理器；M0 已核实） | SSH 私钥、通知渠道 token |
 | SSH | `golang.org/x/crypto/ssh` | 纯 Go；自管 known_hosts |
-| Agent 接入 | MCP server 由 App 托管，经 stdio 转发器接入（Go SDK 在 M6 实现时选定并核实，优先官方 `modelcontextprotocol/go-sdk`） | stdio 是各家 agent 都支持的接法；SSH 私钥与审批弹窗都在 App 里，所以 server 必须在 App 进程内 |
+| Agent 接入 | MCP server 由 App 托管，经 stdio 转发器接入；官方 Go SDK `github.com/modelcontextprotocol/go-sdk`（M6 已核实） | stdio 是各家 agent 都支持的接法；SSH 私钥与审批弹窗都在 App 里，所以 server 必须在 App 进程内 |
 | agent 分发 | linux/amd64 + linux/arm64 二进制 `go:embed` 进桌面 App，经 SSH 上传并校验 sha256 | 不从公网下载，供应链最短 |
 | 自动更新 | mygo `updater` 插件，Ed25519 签名（`mygo keygen`） | 内置技能随 App 更新一起签名发布 |
 
@@ -171,19 +171,19 @@ App 不内置 agent。用户用自己信任的 agent（Claude Code、Codex 等�
 - **托管与接入**：App 运行时在应用数据目录下监听 unix socket（仅当前用户可读写，0600）。App 可执行文件的 `mcp` 子命令是 stdio 转发器（不开窗口），agent 把它配置为 MCP server；App 未运行时，`mcp` 子命令报错并以非 0 退出。设置页给出各 agent 的接入片段，并可一键安装技能（§4.5.2）。
 - **首次开启**：设置页里默认关闭。开启时明示「工具结果会进入你的 agent 的上下文，并可能发往其模型提供方」，用户同意后才监听 socket。
 - **只读工具**（只运行 App 内置的固定命令，不接受 agent 传入的命令或路径）：
-  - `list_servers`：名称、地址、系统、在线状态、告警数、到期天数。
-  - `server_status(server)`：最新样本、当前告警。
+  - `list_servers`：名称、地址、在线状态、当前告警、CPU/内存/磁盘占用、到期天数。一次连接失败即报离线（仪表盘连续 3 次失败才报）。
+  - `server_status(server)`：最新样本、当前告警（CPU、内存、磁盘，与仪表盘一致；systemd unit 与 HTTPS 探测告警由 gogo-agent 直接推送，不在此列）。
   - `metrics_history(server, since, until)`：历史样本（与详情页同源，按跨度降采样）。
   - `server_facts(server)`：系统版本、架构、内存与磁盘、监听端口、运行中的 systemd 服务与容器、ufw 规则。
   - `list_renewals`、`spend_summary`：订阅、到期日、月度/年度花费。
-  - `audit_log(server?, since?)`：VPSGoGo 自己的操作记录。
+  - `audit_log(server?, since?, limit?)`：agent 经 MCP 的调用记录（加固等 App 自身操作暂未写入）。
 - **写工具**（每次调用都要审批）：
   - `exec(server, command, reason)`：以 `gogo` 经 SSH 执行，输出在 App 内流式显示。
   - `write_file(server, path, content, mode, reason)`、`read_file(server, path, reason)`（读任意文件可能泄露机密，所以也需审批）。
   - `open_port(server, port, proto, reason)` / `close_port(...)`：走受控的 ufw 操作；不能关闭 SSH 端口。
   - `watch(server, url | unit, reason)`：把 HTTP(S) 地址或 systemd unit 登记为 agent 的探测目标（§4.2）。
 - **审批流程**：守卫（§5.3）先分类，Deny 直接拒绝并把原因返回 agent；其余在 App 弹窗，显示服务器、完整命令（或路径 + 内容，覆盖已有文件时显示 diff）、agent 给出的 reason，以及守卫的醒目提示。用户选「允许一次」「本次连接内允许这一条」（之后只有逐字相同的调用才免审批）或「拒绝」。默认 5 分钟无人处理即按拒绝返回。
-- **返回给 agent 之前**：输出先脱敏（§5.1），再截断到上限（默认 64 KiB，保留首尾并注明截断）。
+- **返回给 agent 之前**：输出先脱敏（§5.1）。脱敏后仍超过 64 KiB 的结果不返回，改为错误，提示 agent 缩小范围；`metrics_history` 按时间分桶（每桶给出平均值与最大值），保证一周的数据也在上限内。
 - **审计**：每次调用（含只读）写入审计日志：时间、服务器、工具、参数摘要、MCP 客户端名称、审批决定与审批方式、退出码与输出摘要。
 
 #### 4.5.2 Agent Skills
@@ -256,7 +256,7 @@ App 不内置 agent。用户用自己信任的 agent（Claude Code、Codex 等�
 | 领域核心 | 单元测试，表驱动；`vault`/`sshx` 有内存/假实现 | `go test ./packages/... ./apps/agent/...` |
 | SSH 集成 | docker 起 Debian 12 / Ubuntu 24.04 sshd 容器（colima） | `go test -tags integration ./test/e2e/...` |
 | 完整加固 + systemd | lima VM（Debian 12），真实 systemd；`test/e2e/lima/fresh-vps.yaml` 用 cloud-init 开启 root 密码登录，测试再放入一把 root 密钥，模拟刚买到的 VPS；lima 的 vz 虚拟机不支持快照，每次测试前删除并重建 VM | `go test -tags vm ./test/e2e/...` |
-| MCP 与操作关口 | 进程内 MCP client 调用工具，注入假 fleet / 假 SSH 会话 / 假审批；守卫与脱敏表驱动测试 | `go test ./packages/core/ops/... ./apps/desktop/services/mcp/...` |
+| MCP 与操作关口 | 进程内 MCP client 调用工具，注入假 fleet / 假 SSH 会话 / 假审批；守卫与脱敏表驱动测试 | `go test ./packages/core/ops/... ./apps/desktop/services/mcpserver/...` |
 | 界面 | 视图注入假服务层，用 `ui.Tester` 无窗口点击、输入并断言文本；截图用 `Tester.Image()`（2x，light/dark/reduced motion） | `go test ./apps/desktop/...` |
 | 构建 | 能产出 macOS 包 | `cd apps/desktop && go tool mygo build` |
 

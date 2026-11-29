@@ -1,7 +1,7 @@
 // Package settings is the settings page: the user's timezone and reminder
-// hour, notification channels with a test message each, and the Anthropic
-// API key (docs/SPEC.md §4.3, §4.4). Secrets go in password inputs and are
-// never shown as text.
+// hour, notification channels with a test message each, and the switch for
+// the MCP server with how to connect an agent to it (docs/SPEC.md §4.3,
+// §4.4, §4.5.1). Secrets go in password inputs and are never shown as text.
 package settings
 
 import (
@@ -63,8 +63,7 @@ type Page struct {
 	timezone string
 	hour     float64
 	channels []*channel
-	key      string // the saved key, or the one set since
-	newKey   string
+	mcp      bool
 	newType  string
 	msg      string
 	err      string
@@ -86,7 +85,7 @@ func (p *Page) Open() {
 		return
 	}
 	s := p.o.Store.Settings
-	*p = Page{o: p.o, gen: p.gen + 1, newType: Types[0], timezone: s.Timezone, hour: float64(s.RemindHour), key: s.AnthropicKey}
+	*p = Page{o: p.o, gen: p.gen + 1, newType: Types[0], timezone: s.Timezone, hour: float64(s.RemindHour), mcp: s.MCP}
 	for _, cfg := range s.Channels {
 		ch := &channel{cfg: cfg, port: float64(cfg.Port), to: strings.Join(cfg.To, ", ")}
 		if cfg.Type == "smtp" && cfg.Port == 0 {
@@ -109,7 +108,7 @@ func (p *Page) View(c *ui.Context) {
 				})
 			})
 			p.channelsView(c)
-			p.keyView(c)
+			p.mcpView(c)
 			ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
 				if kit.GlassButton(c, "Save").Disabled(p.busy).Clicked() {
 					p.save()
@@ -229,24 +228,47 @@ func (p *Page) test(ch *channel) {
 	})
 }
 
-func (p *Page) keyView(c *ui.Context) {
-	ui.Text(c, "Claude").FontSize(kit.Rem(c, 17)).FontWeight(700)
-	state := "not set"
-	if p.key != "" {
-		state = "set"
-	}
+func (p *Page) mcpView(c *ui.Context) {
+	ui.Text(c, "Agents (MCP)").FontSize(kit.Rem(c, 17)).FontWeight(700)
 	kit.Card(c).Children(func() {
-		ui.Text(c, "Anthropic API key: "+state)
-		ui.Row(c).Wrap().Gap(8).AlignItems(ui.End).Children(func() {
-			ui.Field(c, "New API key", func() { ui.TextInput(c, &p.newKey).Password() })
-			if ui.Button(c, "Set key").Disabled(strings.TrimSpace(p.newKey) == "").Clicked() {
-				p.key, p.newKey = strings.TrimSpace(p.newKey), ""
-			}
-			if ui.Button(c, "Clear key").Disabled(p.key == "").Clicked() {
-				p.key = ""
-			}
+		ui.Form(c, func() {
+			ui.Field(c, "Let my agent use VPSGoGo", func() { ui.Switch(c, &p.mcp) }).
+				Description("Your agent sees what its tools return, such as server status and command output, and may send it to its model provider. VPSGoGo removes secrets first.")
 		})
+		if !p.mcp {
+			return
+		}
+		cmd := p.o.Info.MCPCommand
+		if cmd == "" {
+			kit.Muted(c, "The command to connect is unavailable: VPSGoGo could not find its own executable.").Wrap()
+			return
+		}
+		ui.Divider(c)
+		connect(c, "Connect any agent with this command", shellCommand(cmd), "Copy command")
+		connect(c, "Claude Code", "claude mcp add vpsgogo -- "+shellCommand(cmd), "Copy Claude Code command")
 	})
+}
+
+// connect shows a command to run, selectable, with a button copying it.
+func connect(c *ui.Context, title, cmd, copyLabel string) {
+	kit.Muted(c, title)
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, cmd).Font("monospace").Selectable().Wrap().Grow(1)
+		if ui.Button(c, "Copy").Label(copyLabel).Clicked() {
+			c.WriteClipboard(cmd)
+		}
+	})
+}
+
+// shellCommand is cmd, the executable's path and then its argument, as a
+// shell runs it: the path quoted when it has a space.
+func shellCommand(cmd string) string {
+	exe, arg := cmd, ""
+	if i := strings.LastIndex(cmd, " "); i >= 0 {
+		exe, arg = cmd[:i], cmd[i:]
+	}
+	// Always quoted: a folder name may hold any character the shell reads.
+	return "'" + strings.ReplaceAll(exe, "'", `'\''`) + "'" + arg
 }
 
 func (p *Page) save() {
@@ -258,7 +280,7 @@ func (p *Page) save() {
 			return
 		}
 	}
-	s := services.Settings{Timezone: tz, RemindHour: int(p.hour), AnthropicKey: p.key}
+	s := services.Settings{Timezone: tz, RemindHour: int(p.hour), MCP: p.mcp}
 	for _, ch := range p.channels {
 		s.Channels = append(s.Channels, ch.config())
 	}

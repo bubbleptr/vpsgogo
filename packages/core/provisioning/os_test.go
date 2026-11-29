@@ -20,7 +20,7 @@ func TestSupportedOS(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			os := parseOSRelease(c.release)
+			os := ParseOSRelease(c.release)
 			if err := os.supported(); (err == nil) != c.ok {
 				t.Fatalf("%+v supported() = %v, want ok=%v", os, err, c.ok)
 			}

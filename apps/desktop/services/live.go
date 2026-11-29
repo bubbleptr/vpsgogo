@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/bubbleptr/vpsgogo/packages/core/audit"
 	"github.com/bubbleptr/vpsgogo/packages/core/fleet"
 	"github.com/bubbleptr/vpsgogo/packages/core/monitoring"
 	"github.com/bubbleptr/vpsgogo/packages/core/notify"
@@ -30,12 +31,17 @@ const DBName = "vpsgogo.db"
 type LiveOptions struct {
 	// DataDir holds DBName and settings.json. No secrets go there.
 	DataDir string
-	// Vault keeps SSH keys, channels and the Anthropic key: Keychain in the
-	// app, vault.NewMemory in tests.
+	// Vault keeps SSH keys and channels: Keychain in the app, vault.NewMemory
+	// in tests.
 	Vault vault.Vault
 	// AgentBinary returns gogo-agent for a Linux arch; the app passes
 	// embed.Binary.
 	AgentBinary func(arch string) ([]byte, error)
+	// MCPSocket is where the MCP server listens while the user has it on
+	// (mcpserver.SocketPath in the app). Empty: never, as in tests.
+	MCPSocket string
+	// Version is the app's, which the MCP server reports.
+	Version string
 	// Dial replaces how provisioning and sync connect; only tests set it.
 	Dial func(ctx context.Context, srv fleet.Server, user string, auth ssh.AuthMethod) (provisioning.Session, error)
 }
@@ -46,6 +52,10 @@ type Live struct {
 	repo        *fleet.SQLite
 	fleet       *fleet.Service
 	plans       *store.SQLite
+	audit       *audit.SQLite
+	mcp         mcpHost
+	mcpSocket   string
+	version     string
 	vault       vault.Vault
 	dir         string
 	agentBinary func(arch string) ([]byte, error)
@@ -107,20 +117,48 @@ func OpenLive(ctx context.Context, o LiveOptions) (*Live, error) {
 		repo.Close()
 		return nil, err
 	}
-	return &Live{
+	log, err := audit.OpenSQLite(ctx, path)
+	if err != nil {
+		plans.Close()
+		repo.Close()
+		return nil, err
+	}
+	l := &Live{
 		repo:        repo,
 		fleet:       fleet.NewService(repo, o.Vault),
 		plans:       plans,
+		audit:       log,
+		mcpSocket:   o.MCPSocket,
+		version:     o.Version,
 		vault:       o.Vault,
 		dir:         o.DataDir,
 		agentBinary: o.AgentBinary,
 		dial:        o.Dial,
 		systemZone:  systemZone,
-	}, nil
+	}
+	// The built-in agent's API key is gone; so is its secret.
+	if err := o.Vault.Delete(oldAPIKeyKey); err != nil && !errors.Is(err, vault.ErrNotFound) {
+		l.Close()
+		return nil, fmt.Errorf("services: delete the old API key: %w", err)
+	}
+	return l, nil
 }
 
-// Close closes the database.
-func (l *Live) Close() error { return errors.Join(l.plans.Close(), l.repo.Close()) }
+// StartMCP starts the MCP server if the user turned it on. The app calls it
+// once at launch; an error leaves the rest of the app working, and saving
+// the settings again retries.
+func (l *Live) StartMCP() error {
+	st, err := l.storedSettings()
+	if err != nil || !st.MCP {
+		return err
+	}
+	return l.applyMCP(true)
+}
+
+// Close stops the MCP server and closes the database.
+func (l *Live) Close() error {
+	return errors.Join(l.applyMCP(false), l.audit.Close(), l.plans.Close(), l.repo.Close())
+}
 
 // SyncError means a change was stored but did not reach some servers'
 // agents. The UI shows it; saving again retries the sync.
