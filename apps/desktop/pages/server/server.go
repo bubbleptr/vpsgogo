@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/bubbleptr/vpsgogo/apps/desktop/entities/plan"
@@ -14,10 +15,12 @@ import (
 	"github.com/bubbleptr/vpsgogo/apps/desktop/services"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/async"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/format"
+	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/kit"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/theme"
 	"github.com/bubbleptr/vpsgogo/packages/core/monitoring"
 	"github.com/bubbleptr/vpsgogo/packages/core/renewal"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/chart"
 )
 
 // Ranges are the spans of history the charts show.
@@ -156,97 +159,158 @@ func (p *Page) add(s monitoring.Sample) {
 
 // View builds the page.
 func (p *Page) View(c *ui.Context) {
-	pal := theme.For(c)
 	srv, ok := p.o.Store.Server(p.id)
 	ui.Scroll(c).Fill().Children(func() {
-		ui.Column(c).Padding(32).Gap(16).Children(func() {
+		ui.Column(c).Padding(24).Gap(16).Children(func() {
 			if !ok {
-				ui.Text(c, "This server is gone.").TextColor(pal.Ink)
+				ui.Text(c, "This server is gone.")
 				return
 			}
-			ui.Text(c, srv.Name).FontSize(22).FontWeight(800).TextColor(pal.Ink)
-			ui.Text(c, fmt.Sprintf("%s:%d · %s", srv.Host, srv.Port, srv.HostKeyFP)).TextColor(pal.Ink).Opacity(.7)
-			p.metrics(c, pal)
-			p.plan(c, pal)
-			p.remove(c, pal, srv.Name)
+			ui.Column(c).Gap(4).Children(func() {
+				ui.Text(c, srv.Name).FontSize(kit.Rem(c, 24)).FontWeight(700)
+				kit.Muted(c, fmt.Sprintf("%s:%d · %s", srv.Host, srv.Port, srv.HostKeyFP)).Wrap()
+			})
+			p.metrics(c)
+			p.plan(c)
+			p.remove(c, srv.Name)
 		})
 	})
 }
 
-func (p *Page) metrics(c *ui.Context, pal theme.Palette) {
-	ui.Row(c).Gap(12).Children(func() {
-		ui.Text(c, "Monitoring").FontSize(18).FontWeight(700).TextColor(pal.Ink).Grow(1)
+func (p *Page) metrics(c *ui.Context) {
+	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, "Monitoring").FontSize(kit.Rem(c, 17)).FontWeight(700).Grow(1)
 		if ui.Tabs(c, &p.rng, Ranges[0].Label, Ranges[1].Label, Ranges[2].Label).Changed() {
 			p.loadHistory()
 		}
 	})
 	if p.streamErr != "" {
-		ui.Row(c).Gap(12).Children(func() {
-			ui.Text(c, "Live updates stopped: "+p.streamErr).TextColor(theme.Coral)
+		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "Live updates stopped: "+p.streamErr).TextColor(theme.Text(c, theme.Bad)).Shrink(1).Wrap()
 			if ui.Button(c, "Reconnect").Clicked() {
 				p.stream()
 			}
 		})
 	}
 	if p.historyErr != "" {
-		ui.Row(c).Gap(12).Children(func() {
-			ui.Text(c, "History could not load: "+p.historyErr).TextColor(theme.Coral)
+		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "History could not load: "+p.historyErr).TextColor(theme.Text(c, theme.Bad)).Shrink(1).Wrap()
 			if ui.Button(c, "Reload history").Clicked() {
 				p.loadHistory()
 			}
 		})
 	}
 	if len(p.samples) == 0 {
-		ui.Text(c, "No samples yet").TextColor(pal.Ink).Opacity(.7)
+		kit.Muted(c, "No samples yet")
 		return
 	}
 	last := p.samples[len(p.samples)-1]
-	memPct := format.Percent(last.MemUsed, last.MemTotal)
-	maxNet := 1.0
+	t := c.Theme()
+	percent := chart.NewLinear(0, 100)
+	percent.Format = func(v float64) string { return fmt.Sprintf("%.0f%%", v) }
+	p.chart(c, fmt.Sprintf("CPU %.0f%%", last.CPU), percent, nil,
+		line{t.Accent, true, func(s monitoring.Sample) float64 { return s.CPU }})
+	p.chart(c, fmt.Sprintf("Memory %.0f%% · %s / %s", format.Percent(last.MemUsed, last.MemTotal), format.Bytes(last.MemUsed), format.Bytes(last.MemTotal)), percent, nil,
+		line{t.Accent, true, func(s monitoring.Sample) float64 { return format.Percent(s.MemUsed, s.MemTotal) }})
+	top := 1.0
 	for _, s := range p.samples {
-		maxNet = max(maxNet, s.NetRx, s.NetTx)
+		top = max(top, s.NetRx, s.NetTx)
 	}
-	chartRow(c, pal, fmt.Sprintf("CPU %.0f%%", last.CPU), theme.Teal, p.series(func(s monitoring.Sample) float64 { return s.CPU / 100 }))
-	chartRow(c, pal, fmt.Sprintf("Memory %.0f%% · %s / %s", memPct, format.Bytes(last.MemUsed), format.Bytes(last.MemTotal)), theme.Green,
-		p.series(func(s monitoring.Sample) float64 { return format.Percent(s.MemUsed, s.MemTotal) / 100 }))
-	chartRow(c, pal, fmt.Sprintf("Network in %s · out %s", format.Rate(last.NetRx), format.Rate(last.NetTx)), theme.Amber,
-		p.series(func(s monitoring.Sample) float64 { return s.NetRx / maxNet }),
-		p.series(func(s monitoring.Sample) float64 { return s.NetTx / maxNet }))
+	// The axis counts in the unit the busiest moment needs, so its ticks
+	// are round in that unit: 0, 5, 10 KB/s.
+	unit, name := 1.0, "B/s"
+	for _, u := range []string{"KB/s", "MB/s", "GB/s"} {
+		if top < unit*1024 {
+			break
+		}
+		unit, name = unit*1024, u
+	}
+	rate := chart.NewLinear(0, top/unit).Nice(2)
+	rate.Format = func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) + " " + name }
+	in := line{t.Accent, false, func(s monitoring.Sample) float64 { return s.NetRx / unit }}
+	out := line{t.TextMuted, false, func(s monitoring.Sample) float64 { return s.NetTx / unit }}
+	p.chart(c, fmt.Sprintf("Network in %s · out %s", format.Rate(last.NetRx), format.Rate(last.NetTx)), rate, func() {
+		ui.Row(c).Gap(12).Children(func() {
+			legend(c, in.color, "in")
+			legend(c, out.color, "out")
+		})
+	}, in, out)
 }
 
-// series returns f of every sample, each a fraction from 0 to 1.
-func (p *Page) series(f func(monitoring.Sample) float64) []float64 {
-	out := make([]float64, len(p.samples))
+// line is one series of a chart: a figure of each sample, in a color,
+// with the area under it filled or not.
+type line struct {
+	color ui.Color
+	area  bool
+	of    func(monitoring.Sample) float64
+}
+
+// chart draws lines over the samples on y's scale, with its ticks, beside
+// the readout, which is the text tests and screen readers get.
+func (p *Page) chart(c *ui.Context, readout string, y chart.Linear, key func(), lines ...line) {
+	ticks := y.Ticks(2)
+	first, last := p.samples[0].Time, p.samples[len(p.samples)-1].Time
+	x := chart.NewTime(first, last)
+	x.Format = func(t time.Time) string {
+		if last.Sub(first) > 36*time.Hour {
+			return t.Format("Jan 2")
+		}
+		return t.Format("15:04")
+	}
+	xs := make([]float32, len(p.samples))
 	for i, s := range p.samples {
-		out[i] = min(max(f(s), 0), 1)
+		xs[i] = x.At(s.Time)
 	}
-	return out
-}
-
-// chartRow draws lines of fractions beside their readout, which is the
-// text tests and screen readers get.
-func chartRow(c *ui.Context, pal theme.Palette, readout string, color ui.Color, lines ...[]float64) {
-	ui.Row(c).Gap(16).Children(func() {
-		ui.Text(c, readout).FontWeight(700).TextColor(pal.Ink).Width(280)
-		ui.Column(c).Grow(1).Height(72).Radius(8).Background(pal.Cream).Draw(func(pt *ui.Painter, r ui.Rect) {
-			for _, line := range lines {
-				if len(line) < 2 {
-					continue
+	if len(xs) == 1 {
+		xs[0] = 1
+	}
+	t := c.Theme()
+	kit.Card(c).Children(func() {
+		ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+			ui.Column(c).Width(220).Gap(6).Children(func() {
+				ui.Text(c, readout).FontWeight(600).Wrap()
+				if key != nil {
+					key()
 				}
-				pts := make([][2]float32, len(line))
-				for i, v := range line {
-					x := r.X + r.W*float32(i)/float32(len(line)-1)
-					y := r.Y + r.H - 4 - (r.H-8)*float32(v)
-					pts[i] = [2]float32{x, y}
-				}
-				pt.StrokePolyline(pts, 2, color)
+			})
+			axes := chart.Axes{Left: ticks, Label: func(_ chart.Side, tk chart.Tick) {
+				kit.Muted(c, tk.Label).FontSize(kit.Rem(c, 11)).NoWrap()
+			}}
+			if last.After(first) {
+				axes.Bottom = x.Ticks(4)
 			}
+			chart.Plot(c, axes, func(area ui.Element) {
+				area.Draw(func(pt *ui.Painter, r ui.Rect) {
+					for _, tk := range ticks {
+						yy := chart.Y(r, tk.At)
+						pt.Line(r.X, yy, r.X+r.W, yy, 1, t.Border)
+					}
+					for _, l := range lines {
+						ys := make([]float32, len(p.samples))
+						for i, s := range p.samples {
+							ys[i] = min(max(y.At(l.of(s)), 0), 1)
+						}
+						if l.area {
+							pt.FillPath(chart.Area(r, xs, make([]float32, len(xs)), ys, chart.CurveLinear), l.color.Alpha(0.15))
+						}
+						pt.StrokePath(chart.Line(r, xs, ys, chart.CurveLinear), 2, l.color)
+					}
+				})
+			}).Label(readout).Height(120).Gap(6).Width(300).Grow(1)
 		})
 	})
 }
 
-func (p *Page) plan(c *ui.Context, pal theme.Palette) {
-	ui.Text(c, "Renewal plan").FontSize(18).FontWeight(700).TextColor(pal.Ink)
+// legend names a series by its color.
+func legend(c *ui.Context, color ui.Color, name string) {
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Box(c).Size(10, 10).Radius(3).Background(color)
+		kit.Muted(c, name)
+	})
+}
+
+func (p *Page) plan(c *ui.Context) {
+	ui.Text(c, "Renewal plan").FontSize(kit.Rem(c, 17)).FontWeight(700)
 	sub, has := p.o.Store.Plan(p.id)
 	switch {
 	case p.form != nil:
@@ -260,12 +324,12 @@ func (p *Page) plan(c *ui.Context, pal theme.Palette) {
 			}
 		})
 	case !has:
-		ui.Text(c, "No plan").TextColor(pal.Ink).Opacity(.7)
+		kit.Muted(c, "No plan")
 		if ui.Button(c, "Add plan").Clicked() {
 			p.form, p.planMsg, p.planErr = planform.New(p.o.Today()), "", ""
 		}
 	default:
-		ui.Text(c, plan.Summary(sub)).TextColor(pal.Ink)
+		ui.Text(c, plan.Summary(sub))
 		plan.Badge(c, sub, p.o.Today())
 		ui.Row(c).Gap(8).Children(func() {
 			if ui.Button(c, "Edit plan").Clicked() {
@@ -280,14 +344,14 @@ func (p *Page) plan(c *ui.Context, pal theme.Palette) {
 		})
 	}
 	if p.planMsg != "" {
-		ui.Text(c, p.planMsg).TextColor(theme.Green)
+		ui.Text(c, p.planMsg).TextColor(theme.Text(c, theme.Good))
 	}
 	if p.planErr != "" {
-		ui.Text(c, p.planErr).TextColor(theme.Coral)
+		ui.Text(c, p.planErr).TextColor(theme.Text(c, theme.Bad))
 	}
 	if p.planWarn != "" {
 		ui.Row(c).Gap(12).Children(func() {
-			ui.Text(c, p.planWarn).TextColor(theme.Amber)
+			ui.Text(c, p.planWarn).TextColor(theme.Text(c, theme.Warn))
 			if ui.Button(c, "Retry sync").Disabled(p.planBusy).Clicked() {
 				sync := p.resync
 				p.do(func(ctx context.Context) (func(), string, func(context.Context) error, error) {
@@ -356,13 +420,13 @@ func (p *Page) deletePlan() {
 	})
 }
 
-func (p *Page) remove(c *ui.Context, pal theme.Palette, name string) {
+func (p *Page) remove(c *ui.Context, name string) {
 	ui.Divider(c)
-	if ui.Button(c, "Remove server").Clicked() {
+	if ui.Button(c, "Remove server").AlignSelf(ui.Start).Clicked() {
 		p.confirming = true
 	}
 	if p.removeErr != "" {
-		ui.Text(c, p.removeErr).TextColor(theme.Coral)
+		ui.Text(c, p.removeErr).TextColor(theme.Text(c, theme.Bad))
 	}
 	msg := "VPSGoGo forgets this server, its plan and its SSH key. Once set up, the server allows neither root nor password logins, so without this key nobody can log in over SSH. The server itself keeps running."
 	if ui.AlertDialog(c, &p.confirming, "Remove "+name+"?", msg, "Cancel", "Remove") == 1 {

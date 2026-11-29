@@ -71,7 +71,7 @@ vpsgogo/
       services/         # 适配层：调 core 与平台（钥匙串等），无业务逻辑
       pages/ widgets/ features/ entities/ shared/
                         # FSD 各层即 Go 包，依赖只能自上而下；只建有代码的包
-                        # （现有 app、pages/{dashboard,addserver,server,renewals,settings}、features/planform、entities/{store,plan}、shared/{theme,async,format}；services/fake 为测试用假服务层）
+                        # （现有 app、pages/{dashboard,addserver,server,renewals,settings}、features/planform、entities/{store,plan}、shared/{theme,kit,async,format}；services/fake 为测试用假服务层）
       mygo.json
       resources/
     agent/              # gogo-agent，cmd + internal
@@ -279,7 +279,7 @@ v1 内置技能：`docker`、`caddy`（反代 + 自动 HTTPS）、`uptime-kuma`�
 | M3 | `gogo-agent`：采集、存储、query/stream、告警、通知 | agent 单测；vm 测试：`systemctl is-active gogo-agent`=active、`ss -lntup` 中无 gogo-agent、`gogo` 执行 `gogo-agent query --json` 有最近样本；告警送达本地 webhook 捕获服务 | 无 |
 | M4 | `renewal`：订阅、提醒计划、同步到 agent | 单测：当天、已过期、闰年、跨月、「已续费」顺延；vm 测试：到期=明天时 agent 的提醒送达 webhook | 无 |
 | M5a | 桌面 UI 功能（占位 token）：仪表盘、添加服务器向导、详情页实时图表、续费日历、设置 | `ui.Tester` 在假服务层下走完「添加服务器」向导与各页面（点击、输入、断言文本），全程无 panic | 无 |
-| M5b | 视觉落地（§9）：token、`ServerBadge`、`PixelStream`、像素图表、团子/场景 SVG | `Tester.Image()` 生成各页 light/dark 截图；token 对比度测试（正文 ≥ 4.5:1）；reduced motion 下 `Tester.Advance` 前后截图一致 | 用户对照参考图验收截图；真机 macOS 添加 fresh-vps VM 全流程 |
+| M5b | Apple 原生风格（§9）：系统主题、Liquid Glass 主按钮、仪表盘汇总卡片与服务器卡片、状态色、带刻度的图表 | M5a 的 `ui.Tester` 测试不改断言仍全部通过；`Tester.Image()` 生成各页 light/dark 截图；状态色对比度测试（≥ 4.5:1）；开启减少透明度时主按钮退回不透明表面 | 用户验收截图；真机 macOS 添加 fresh-vps VM 全流程 |
 | M6 | `skills`：加载、守卫、计划/审批（逐字比对）、Tool Runner、脱敏、审计 | 守卫表驱动测试；审批比对测试；脱敏测试；fixture 回放走完 `docker`+`caddy`（CI 不调真 API） | 设 `ANTHROPIC_API_KEY` 后在 VM 上真实安装 `uptime-kuma`，`verify` 通过 |
 | M7 | 其余内置技能 + 自定义技能导入 | 每个技能 fixture 回放测试；导入技能标记「未审核」且每条命令都需审批 | 抽查 1 个技能真机安装 |
 | M8 | 打包、签名、自动更新、首次启动向导 | `go tool mygo build -platform darwin/universal -skip-notarize` 产出 DMG；更新包签名校验测试（坏签名被拒） | 签名 + 公证后的 DMG 在干净 Mac 上安装运行 |
@@ -301,57 +301,37 @@ v1 内置技能：`docker`、`caddy`（反代 + 自动 HTTPS）、`uptime-kuma`�
 
 ---
 
-## 9. UI 视觉（扁平插画 + 像素粒子）
+## 9. UI 视觉（Apple 原生风格）
 
-参考图：[docs/design/reference.webp](design/reference.webp)。风格不是全屏 8-bit，而是**圆润扁平插画 + 像素方块作为「数据/流动」的视觉语言**。只借鉴风格；吉祥物、场景、图标全部原创，不使用参考图中的任何第三方品牌 logo。
+2026-11 决定：先做功能，界面先用 Apple 原生风格，以后再做视觉优化。之前的像素插画方向（团子徽章、地区场景、像素粒子流）已放弃：太接近参考图，粒子流也不承载信息。
 
-### 9.1 视觉语言 → 产品含义
+### 9.1 原则
 
-| 参考图元素 | 在 VPSGoGo 中的含义 |
-|---|---|
-| 圆形徽章里的小团子吉祥物（两只椭圆白眼，各自一种颜色） | **一台 VPS**。每台服务器分配一个团子颜色 + 圆环色 |
-| 徽章内的场景（金门桥、棕榈海滩、雪山、宝塔、铁塔、城市楼群） | **机房地区**：按 IP 地理位置自动选场景（美西、东南亚、日本、欧洲、香港…），用户可改 |
-| 白天 / 夜晚场景 | 实时状态：白天=在线；夜晚+团子睡着=离线；团子抱时钟=临近到期；团子冒汗/变红=告警 |
-| 徽章下方白底彩边胶囊里的小图标 | **已安装的服务/技能**（Docker、Caddy、Uptime Kuma…，用自绘单色图标） |
-| 徽章之间流动、渐隐的彩色像素方块 | 服务器之间/服务器→服务的**数据流**；技能安装进度以像素流从团子流向服务卡片 |
-| 黑色粗描边、略微倾斜的白色卡片 + 像素马赛克图 | **服务卡片 / 详情面板**；监控曲线用像素方块绘制（阶梯式，无平滑） |
-| 黑底白字胶囊标签 | 卡片标题、状态标签（如「续费还剩 3 天」） |
-| 卡片上的色块条 | 调色板本身，也用作服务器颜色选择器 |
-| 米白底 + 浅点阵网格 + 细横线 | 全局画布背景；仪表盘可自由拖拽排列徽章（类白板） |
+- **跟随系统**：使用 mygo 默认控件和系统主题，包括浅色/深色模式、强调色（`Preferences().Accent`）、字号缩放、减少透明度和增强对比度。不自建控件库，只在原生控件不够用时封装。
+- **Liquid Glass**：主要操作按钮（如「添加服务器」、向导的「连接」「继续」）和悬浮工具栏使用 mygo `plugins/glass` 的 `glass.Glass{Tint: 强调色, Interactive: true}`，按钮文字用 `AccentText`。其余按钮用原生 `Button`。开启「减少透明度」时，glass 自动退回不透明表面。
+- **仪表盘是卡片**：
+  - 顶部是一排汇总卡片：在线/离线台数、告警数、近 7 天到期数、本月花费。
+  - 下面每台服务器一张卡片，显示名称、地址、状态、CPU/内存/磁盘和到期天数。
+  - 卡片使用系统表面色、圆角和细边框，不倾斜，不用插画。
+- **图表**：使用 `ui/chart` 的折线图或面积图，纵轴有真实刻度（CPU、内存 0–100%），旁边有数字读数。
 
-### 9.2 设计 token（`apps/desktop/shared/theme`，视图禁止硬编码颜色）
+### 9.2 颜色（`apps/desktop/shared/theme`，视图禁止硬编码颜色）
 
-取色为从参考图估计的初值，M5b 用 OKLCH 校准对比度：
+状态色专用，含义固定，不另作他用：
 
-| token | 值（初值） | 用途 |
+| 状态 | 颜色 | 用途 |
 |---|---|---|
-| `Canvas` | `#F7F5F0` | 背景 |
-| `CanvasDot` | `#E4E0D8` | 点阵网格 |
-| `Ink` | `#161616` | 粗描边、黑胶囊、正文 |
-| `Paper` | `#FFFFFF` | 卡片、胶囊底 |
-| `Coral` | `#E8664A` | 危险 / 告警 |
-| `Amber` | `#F2B63D` | 警告 / 临近到期 |
-| `Teal` | `#1FA7B8` | 主色 / 链接 |
-| `Green` | `#2FA36B` | 在线 / 成功 |
-| `Cream` | `#ECE8DF` | 次级填充 |
-| 团子色 ×10 | 天蓝 `#4A9BF0`、湖蓝 `#22A6C3`、森绿 `#2E9E6A`、草绿 `#9BC63B`、粉 `#EE6AA7`、紫 `#7B5CE0`、宝蓝 `#2D55D6`、橙 `#F28A3C`、黄 `#F0B93A`、珊瑚 `#E25A44` | 每台服务器一个；圆环用同色 |
+| 在线、成功 | 绿 | 在线标签、成功提示 |
+| 警告、临近到期 | 琥珀 | ≤ 7 天到期、警告 |
+| 告警、危险 | 红 | 告警触发、已过期、危险操作 |
+| 离线、无数据 | 灰 | 离线、尚未收到数据 |
 
-暗色模式：画布换深墨蓝（参考图夜景色 `#1E2440` 一档），描边改为 `Paper`，团子色保持不变。
-
-### 9.3 组件与规则
-
-- **字体**：界面文字用圆润无衬线（中文 HarmonyOS Sans / 系统 PingFang SC，英文 Inter 或同类，随 App 分发须为可再分发许可）；标签加粗。像素字体（Fusion Pixel，OFL）只用于数字读数与像素图表刻度。
-- **描边与阴影**：卡片 3px `Ink` 描边、圆角 16px；可倾斜 ±3°；无模糊阴影，仅地面椭圆浅影。
-- **徽章 `ServerBadge`**：圆形 120–160px，6px 同色圆环；下方服务胶囊溢出时显示 `+N`。
-- **像素粒子 `PixelStream`**：8px 方块，颜色取两端服务器/服务色，沿路径渐隐；用 `Painter` 绘制，降帧或只重绘粒子层（实验中整屏每帧重绘约占 20% CPU）；窗口不可见时 mygo 自动暂停动画帧；系统开启「减少动态效果」（`Preferences().ReduceMotion`）时改为静态虚线方块。
-- **图表**：像素柱/阶梯线，格子 4–8px。
-- **动效**：团子眨眼、呼吸（≤ 2% 缩放，`Loop` + `Scale`）；状态切换用分步 Easing（等同 CSS `steps()`，自写）；均遵守 reduced motion——`Loop` 不会自动停，视图须检查 `Preferences().ReduceMotion`。
-- **插画资产**：团子与地区场景为 SVG，团子身体颜色在解析前注入 SVG（每种颜色、状态预先解析一次；mygo SVG 也支持 `var()` 与样式表）；M5b 由 Claude 生成 SVG 初稿：1 个团子 × 8 个状态 + 8 个地区场景（昼/夜），用户验收后定稿。
-
----
+- 其余颜色取系统主题（文字、次要文字、表面、边框、强调色）。图表线条用强调色或中性色，不用状态色。
+- 状态不能只靠颜色表达：标签里必须有文字（如「离线」「3 天后到期」）。
+- 状态色作文字或作标签底色时，文字对比度 ≥ 4.5:1（浅色、深色都要满足），由测试保证。
 
 ## 10. 已定事项
 
 - App 名：**VPSGoGo**；Go module：`github.com/bubbleptr/vpsgogo`。
-- 插画：M5b 由 Claude 生成 SVG 初稿（团子 × 8 状态、8 个地区场景昼/夜），用户验收后定稿。
+- 界面风格：先做 Apple 原生风格并优先完善功能，视觉优化以后再做（2026-11 决定，见 §9）。
 - 界面技术栈：**mygo 原生 UI**（`ui` 包，纯 Go），不用 web 前端（2026-11 决定）。对比实验与数据见 [docs/design/native-ui-spike.md](design/native-ui-spike.md)。未验证风险：Windows/Linux 上的渲染效果；没有 TanStack Query 那样的数据缓存层，需在 services 自建；mygo v0.10 的 `ui` API 可能有破坏性变化。退路：mygo 允许同一窗口内原生 UI 与 web 页面混用，个别页面可改回 web 而不必整体迁移。

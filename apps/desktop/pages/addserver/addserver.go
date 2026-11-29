@@ -14,6 +14,7 @@ import (
 	"github.com/bubbleptr/vpsgogo/apps/desktop/features/planform"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/services"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/async"
+	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/kit"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/theme"
 	"github.com/bubbleptr/vpsgogo/packages/core/fleet"
 	"github.com/bubbleptr/vpsgogo/packages/core/provisioning"
@@ -90,22 +91,23 @@ func (p *Page) Reset() {
 
 // View builds the current step.
 func (p *Page) View(c *ui.Context) {
-	pal := theme.For(c)
-	ui.Column(c).Fill().Padding(32).Gap(16).Children(func() {
-		ui.Text(c, "Add a server").FontSize(22).FontWeight(800).TextColor(pal.Ink)
-		switch p.step {
-		case stepServer:
-			p.serverStep(c)
-		case stepFingerprint:
-			p.fingerprintStep(c, pal)
-		case stepPlan:
-			p.planStep(c, pal)
-		case stepSetup:
-			p.setupStep(c, pal)
-		}
-		if p.err != "" {
-			ui.Text(c, p.err).TextColor(theme.Coral)
-		}
+	ui.Scroll(c).Fill().Children(func() {
+		ui.Column(c).Padding(24).Gap(16).MaxWidth(640).Children(func() {
+			ui.Text(c, "Add a server").FontSize(kit.Rem(c, 24)).FontWeight(700)
+			switch p.step {
+			case stepServer:
+				p.serverStep(c)
+			case stepFingerprint:
+				p.fingerprintStep(c)
+			case stepPlan:
+				p.planStep(c)
+			case stepSetup:
+				p.setupStep(c)
+			}
+			if p.err != "" {
+				ui.Text(c, p.err).TextColor(theme.Text(c, theme.Bad)).Wrap()
+			}
+		})
 	})
 }
 
@@ -118,12 +120,14 @@ func (p *Page) serverStep(c *ui.Context) {
 		ui.Field(c, "Provider", func() { ui.TextInput(c, &p.provider).Placeholder("Optional") })
 		ui.Field(c, "Root password", func() { ui.TextInput(c, &p.password).Password() })
 	})
-	if p.busy {
-		ui.Text(c, "Connecting…")
-	}
-	if ui.PrimaryButton(c, "Connect").Disabled(p.busy).Clicked() {
-		p.connect()
-	}
+	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+		if kit.GlassButton(c, "Connect").Disabled(p.busy).Clicked() {
+			p.connect()
+		}
+		if p.busy {
+			kit.Muted(c, "Connecting…")
+		}
+	})
 }
 
 func (p *Page) connect() {
@@ -158,15 +162,17 @@ func (p *Page) connect() {
 	})
 }
 
-func (p *Page) fingerprintStep(c *ui.Context, pal theme.Palette) {
-	ui.Text(c, "Check the server's host key fingerprint").FontWeight(700).TextColor(pal.Ink)
-	ui.Text(c, "Your provider shows it in the server's console. Trust it only if it matches.").TextColor(pal.Ink).Opacity(.7)
-	ui.Text(c, p.fingerprint).FontWeight(700).TextColor(pal.Ink)
-	ui.Row(c).Gap(8).Children(func() {
+func (p *Page) fingerprintStep(c *ui.Context) {
+	ui.Text(c, "Check the server's host key fingerprint").FontSize(kit.Rem(c, 17)).FontWeight(700)
+	kit.Muted(c, "Your provider shows it in the server's console. Trust it only if it matches.").Wrap()
+	kit.Card(c).Children(func() {
+		ui.Text(c, p.fingerprint).FontWeight(600).Wrap()
+	})
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		if ui.Button(c, "Back").Clicked() {
 			p.step = stepServer
 		}
-		if ui.PrimaryButton(c, "Trust this server").Clicked() {
+		if kit.GlassButton(c, "Trust this server").Clicked() {
 			if p.plan == nil {
 				p.plan = planform.New(p.o.Today())
 			}
@@ -175,11 +181,11 @@ func (p *Page) fingerprintStep(c *ui.Context, pal theme.Palette) {
 	})
 }
 
-func (p *Page) planStep(c *ui.Context, pal theme.Palette) {
-	ui.Text(c, "Renewal plan").FontWeight(700).TextColor(pal.Ink)
-	ui.Text(c, "VPSGoGo reminds you before it expires. You can add it later.").TextColor(pal.Ink).Opacity(.7)
+func (p *Page) planStep(c *ui.Context) {
+	ui.Text(c, "Renewal plan").FontSize(kit.Rem(c, 17)).FontWeight(700)
+	kit.Muted(c, "VPSGoGo reminds you before it expires. You can add it later.").Wrap()
 	p.plan.View(c)
-	ui.Row(c).Gap(8).Children(func() {
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		if ui.Button(c, "Back").Clicked() {
 			p.step = stepFingerprint
 		}
@@ -189,7 +195,7 @@ func (p *Page) planStep(c *ui.Context, pal theme.Palette) {
 		}
 		// The server has no ID until setup stores it, so the plan is
 		// checked under a stand-in.
-		if ui.PrimaryButton(c, "Continue").Clicked() {
+		if kit.GlassButton(c, "Continue").Clicked() {
 			if _, err := p.plan.Plan("new"); err == nil {
 				p.withPlan = true
 				p.startSetup()
@@ -258,18 +264,18 @@ func (p *Page) startSetup() {
 	})
 }
 
-func (p *Page) setupStep(c *ui.Context, pal theme.Palette) {
-	ui.Text(c, "Setting up").FontWeight(700).TextColor(pal.Ink)
+func (p *Page) setupStep(c *ui.Context) {
+	ui.Text(c, "Setting up").FontSize(kit.Rem(c, 17)).FontWeight(700)
 	if p.busy {
 		ui.Progress(c, -1).Label("Setup in progress")
 	}
 	ui.Column(c).Gap(4).Children(func() {
 		for i, r := range p.progress {
-			line, color := r.Step+": done", theme.Green
+			line, s := r.Step+": done", theme.Good
 			if r.Error != "" {
-				line, color = r.Step+": failed", theme.Coral
+				line, s = r.Step+": failed", theme.Bad
 			}
-			ui.Text(c.Key(i), line).TextColor(color)
+			ui.Text(c.Key(i), line).TextColor(theme.Text(c, s))
 		}
 	})
 	switch {
@@ -278,13 +284,13 @@ func (p *Page) setupStep(c *ui.Context, pal theme.Palette) {
 		if p.server != nil {
 			name = p.server.Name
 		}
-		ui.Text(c, "Server ready").FontWeight(700).TextColor(theme.Green)
-		ui.Text(c, fmt.Sprintf("%s is hardened and reports to VPSGoGo.", name)).TextColor(pal.Ink)
-		if ui.PrimaryButton(c, "Open server").Clicked() && p.server != nil && p.o.OnOpen != nil {
+		ui.Text(c, "Server ready").FontSize(kit.Rem(c, 17)).FontWeight(700).TextColor(theme.Text(c, theme.Good))
+		ui.Text(c, fmt.Sprintf("%s is hardened and reports to VPSGoGo.", name)).Wrap()
+		if kit.GlassButton(c, "Open server").Clicked() && p.server != nil && p.o.OnOpen != nil {
 			p.o.OnOpen(p.server.ID)
 		}
 	case !p.busy && p.err != "":
-		if ui.PrimaryButton(c, "Retry").Clicked() {
+		if ui.PrimaryButton(c, "Retry").AlignSelf(ui.Start).Clicked() {
 			p.startSetup()
 		}
 	}

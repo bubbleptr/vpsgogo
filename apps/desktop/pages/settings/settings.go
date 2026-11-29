@@ -15,6 +15,7 @@ import (
 	"github.com/bubbleptr/vpsgogo/apps/desktop/entities/store"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/services"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/async"
+	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/kit"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/theme"
 	"github.com/bubbleptr/vpsgogo/packages/core/notify"
 	"github.com/egoist/mygo/ui"
@@ -97,45 +98,46 @@ func (p *Page) Open() {
 
 // View builds the page.
 func (p *Page) View(c *ui.Context) {
-	pal := theme.For(c)
 	ui.Scroll(c).Fill().Children(func() {
-		ui.Column(c).Padding(32).Gap(16).Children(func() {
-			ui.Text(c, "Preferences").FontSize(22).FontWeight(800).TextColor(pal.Ink)
-			ui.Form(c, func() {
-				ui.Field(c, "Timezone", func() { ui.TextInput(c, &p.timezone).Placeholder("System") }).
-					Description("Such as Asia/Shanghai. Renewal dates and reminders follow it.")
-				ui.Field(c, "Remind at hour", func() { ui.NumberInput(c, &p.hour, 0, 23, 1) })
+		ui.Column(c).Padding(24).Gap(16).MaxWidth(760).Children(func() {
+			ui.Text(c, "Preferences").FontSize(kit.Rem(c, 24)).FontWeight(700)
+			kit.Card(c).Children(func() {
+				ui.Form(c, func() {
+					ui.Field(c, "Timezone", func() { ui.TextInput(c, &p.timezone).Placeholder("System") }).
+						Description("Such as Asia/Shanghai. Renewal dates and reminders follow it.")
+					ui.Field(c, "Remind at hour", func() { ui.NumberInput(c, &p.hour, 0, 23, 1) })
+				})
 			})
-			p.channelsView(c, pal)
-			p.keyView(c, pal)
-			ui.Row(c).Gap(12).Children(func() {
-				if ui.PrimaryButton(c, "Save").Disabled(p.busy).Clicked() {
+			p.channelsView(c)
+			p.keyView(c)
+			ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
+				if kit.GlassButton(c, "Save").Disabled(p.busy).Clicked() {
 					p.save()
 				}
 				if p.msg != "" {
-					ui.Text(c, p.msg).TextColor(theme.Green)
+					ui.Text(c, p.msg).TextColor(theme.Text(c, theme.Good))
 				}
 				if p.warn != "" {
-					ui.Text(c, p.warn).TextColor(theme.Amber)
+					ui.Text(c, p.warn).TextColor(theme.Text(c, theme.Warn))
 					if ui.Button(c, "Retry sync").Disabled(p.busy).Clicked() {
 						p.send(p.unsynced)
 					}
 				}
 				if p.err != "" {
-					ui.Text(c, p.err).TextColor(theme.Coral)
+					ui.Text(c, p.err).TextColor(theme.Text(c, theme.Bad))
 				}
 			})
 			ui.Divider(c)
-			ui.Text(c, fmt.Sprintf("VPSGoGo v%s · %s/%s", p.o.Info.Version, p.o.Info.OS, p.o.Info.Arch)).TextColor(pal.Ink).Opacity(.6)
+			kit.Muted(c, fmt.Sprintf("VPSGoGo v%s · %s/%s", p.o.Info.Version, p.o.Info.OS, p.o.Info.Arch)).FontSize(kit.Rem(c, 12))
 		})
 	})
 }
 
-func (p *Page) channelsView(c *ui.Context, pal theme.Palette) {
-	ui.Text(c, "Notification channels").FontSize(18).FontWeight(700).TextColor(pal.Ink)
-	ui.Text(c, "Make a bot or webhook just for VPSGoGo: a copy of its token is kept on each server.").TextColor(pal.Ink).Opacity(.7)
+func (p *Page) channelsView(c *ui.Context) {
+	ui.Text(c, "Notification channels").FontSize(kit.Rem(c, 17)).FontWeight(700)
+	kit.Muted(c, "Make a bot or webhook just for VPSGoGo: a copy of its token is kept on each server.").Wrap()
 	if len(p.channels) == 0 {
-		ui.Text(c, "No channels yet").TextColor(pal.Ink).Opacity(.7)
+		kit.Muted(c, "No channels yet")
 	}
 	remove := -1
 	for i, ch := range p.channels {
@@ -144,10 +146,10 @@ func (p *Page) channelsView(c *ui.Context, pal theme.Palette) {
 		if i > 0 {
 			n = fmt.Sprintf(" #%d", i+1)
 		}
-		ui.Column(c.Key(ch)).Gap(8).Padding(16).Radius(12).Background(pal.Paper).Children(func() {
-			ui.Text(c, titles[ch.cfg.Type]+n).FontWeight(700).TextColor(pal.Ink)
+		kit.Card(c.Key(ch)).Children(func() {
+			ui.Text(c, titles[ch.cfg.Type]+n).FontWeight(700)
 			ui.Form(c, func() { fields(c, ch, n) })
-			ui.Row(c).Gap(8).Children(func() {
+			ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 				if ui.Button(c, "Send test message"+n).Clicked() {
 					p.test(ch)
 				}
@@ -155,11 +157,11 @@ func (p *Page) channelsView(c *ui.Context, pal theme.Palette) {
 					remove = i
 				}
 				if ch.result != "" {
-					color := theme.Green
+					s := theme.Good
 					if ch.failed {
-						color = theme.Coral
+						s = theme.Bad
 					}
-					ui.Text(c, ch.result).TextColor(color)
+					ui.Text(c, ch.result).TextColor(theme.Text(c, s)).Wrap()
 				}
 			})
 		})
@@ -167,7 +169,7 @@ func (p *Page) channelsView(c *ui.Context, pal theme.Palette) {
 	if remove >= 0 {
 		p.channels = slices.Delete(p.channels, remove, remove+1)
 	}
-	ui.Row(c).Gap(8).Children(func() {
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Select(c, &p.newType, Types).Label("Channel type")
 		if ui.Button(c, "Add channel").Clicked() {
 			ch := &channel{cfg: notify.ChannelConfig{Type: p.newType}}
@@ -227,21 +229,23 @@ func (p *Page) test(ch *channel) {
 	})
 }
 
-func (p *Page) keyView(c *ui.Context, pal theme.Palette) {
-	ui.Text(c, "Claude").FontSize(18).FontWeight(700).TextColor(pal.Ink)
+func (p *Page) keyView(c *ui.Context) {
+	ui.Text(c, "Claude").FontSize(kit.Rem(c, 17)).FontWeight(700)
 	state := "not set"
 	if p.key != "" {
 		state = "set"
 	}
-	ui.Text(c, "Anthropic API key: "+state).TextColor(pal.Ink)
-	ui.Row(c).Gap(8).Children(func() {
-		ui.Field(c, "New API key", func() { ui.TextInput(c, &p.newKey).Password() })
-		if ui.Button(c, "Set key").Disabled(strings.TrimSpace(p.newKey) == "").Clicked() {
-			p.key, p.newKey = strings.TrimSpace(p.newKey), ""
-		}
-		if ui.Button(c, "Clear key").Disabled(p.key == "").Clicked() {
-			p.key = ""
-		}
+	kit.Card(c).Children(func() {
+		ui.Text(c, "Anthropic API key: "+state)
+		ui.Row(c).Wrap().Gap(8).AlignItems(ui.End).Children(func() {
+			ui.Field(c, "New API key", func() { ui.TextInput(c, &p.newKey).Password() })
+			if ui.Button(c, "Set key").Disabled(strings.TrimSpace(p.newKey) == "").Clicked() {
+				p.key, p.newKey = strings.TrimSpace(p.newKey), ""
+			}
+			if ui.Button(c, "Clear key").Disabled(p.key == "").Clicked() {
+				p.key = ""
+			}
+		})
 	})
 }
 

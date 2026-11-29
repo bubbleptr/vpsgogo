@@ -64,6 +64,18 @@ m5a() {
   step go test -race -count=1 ./packages/core/renewal/...
 }
 
+m5b() {
+  step go vet ./apps/desktop/... ./packages/core/monitoring/...
+  # The status-color contrast test (shared/theme), the glass button's Reduce
+  # Transparency fallback (shared/kit), and the M5a walk and page tests,
+  # unchanged, over the native views.
+  step go test -race -count=1 -v ./apps/desktop/...
+  step go test -race -count=1 ./packages/core/monitoring/...
+  # Every page in light and dark at 2x, and at 720x480, for review.
+  step env SCREENS="$root/build/screens" go test -count=1 -v -run TestScreens ./apps/desktop/app/
+  echo "screens: $root/build/screens"
+}
+
 case "${1:-}" in
   M0) m0 ;;
   M1) m1 ;;
@@ -71,7 +83,8 @@ case "${1:-}" in
   M3) m3 ;;
   M4) m4 ;;
   M5a) m5a ;;
-  *) echo "usage: $0 M0|M1|M2|M3|M4|M5a   (later milestones are added as they are built)" >&2; exit 2 ;;
+  M5b) m5b ;;
+  *) echo "usage: $0 M0|M1|M2|M3|M4|M5a|M5b   (later milestones are added as they are built)" >&2; exit 2 ;;
 esac
 
 echo

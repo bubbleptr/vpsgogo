@@ -147,45 +147,43 @@ func (a *App) openServer(id string) {
 	a.server.Open(id)
 }
 
-// View builds the window's content.
+// navIDs are the sidebar's items; a server's page and the wizard select
+// none, so that choosing Dashboard from them is a change.
+var navIDs = map[route]string{routeDashboard: "dashboard", routeRenewals: "renewals", routeSettings: "settings"}
+
+// View builds the window's content: the sidebar, and the page beside it.
 func (a *App) View(c *ui.Context) {
-	pal := theme.For(c)
-	theme.Canvas(ui.Row(c).Fill().AlignItems(ui.Stretch), pal).Children(func() {
-		ui.Column(c).Width(180).Padding(24, 16).Gap(8).Background(pal.Cream).Children(func() {
-			a.navButton(c, "Dashboard", routeDashboard)
-			a.navButton(c, "Renewals", routeRenewals)
-			a.navButton(c, "Settings", routeSettings)
-		})
-		ui.Column(c).Grow(1).Children(func() {
+	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
+		selected := navIDs[a.route]
+		nav := ui.Sidebar(c, &selected, func() {
+			ui.SidebarItem(c, "dashboard", nil, "Dashboard")
+			ui.SidebarItem(c, "renewals", nil, "Renewals")
+			ui.SidebarItem(c, "settings", nil, "Settings")
+		}).Width(200)
+		if nav.Changed() {
+			for r, id := range navIDs {
+				if id == selected {
+					a.navigate(r)
+				}
+			}
+		}
+		ui.Column(c).Grow(1).Shrink(1).Children(func() {
 			switch {
 			case a.loadErr != "":
 				ui.Column(c).Padding(32).Gap(12).Children(func() {
-					ui.Text(c, "VPSGoGo could not load your servers").FontWeight(700).TextColor(pal.Ink)
-					ui.Text(c, a.loadErr).TextColor(theme.Coral)
+					ui.Text(c, "VPSGoGo could not load your servers").FontWeight(700)
+					ui.Text(c, a.loadErr).TextColor(theme.Text(c, theme.Bad))
 					if ui.Button(c, "Try again").Clicked() {
 						a.load()
 					}
 				})
 			case !a.store.Loaded:
-				ui.Text(c, "Loading…").TextColor(pal.Ink).Padding(32)
+				ui.Text(c, "Loading…").Padding(32)
 			default:
 				a.page(c)
 			}
 		})
 	})
-}
-
-func (a *App) navButton(c *ui.Context, label string, r route) {
-	current := a.route == r || r == routeDashboard && (a.route == routeServer || a.route == routeAdd)
-	var b ui.Element
-	if current {
-		b = ui.PrimaryButton(c, label)
-	} else {
-		b = ui.Button(c, label)
-	}
-	if b.Clicked() {
-		a.navigate(r)
-	}
 }
 
 func (a *App) page(c *ui.Context) {
