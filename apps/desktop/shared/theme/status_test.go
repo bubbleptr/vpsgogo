@@ -1,6 +1,7 @@
 package theme
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -48,5 +49,14 @@ func TestStatusColorsDiffer(t *testing.T) {
 			}
 			seen[c] = s
 		}
+	}
+}
+
+// The window opens in the system theme's background, light and dark.
+func TestWindowBackgroundIsTheSystemBackground(t *testing.T) {
+	hex := func(c ui.Color) string { return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B) }
+	want := fmt.Sprintf("light-dark(%s, %s)", hex(ui.LightTheme().Background), hex(ui.DarkTheme().Background))
+	if WindowBackground != want {
+		t.Errorf("WindowBackground = %q, want %q", WindowBackground, want)
 	}
 }
