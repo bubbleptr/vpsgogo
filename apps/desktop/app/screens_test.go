@@ -185,7 +185,7 @@ var scenes = []scene{
 		s.click("Let my agent use VPSGoGo")
 		s.tt.Advance(time.Second) // the switch's thumb slides over
 		s.flush()
-		s.reveal("Copy Claude Code command")
+		s.reveal("Install command line tool")
 	}},
 }
 

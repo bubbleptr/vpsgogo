@@ -57,6 +57,13 @@ func (ch *channel) config() notify.ChannelConfig {
 	return cfg
 }
 
+// install is the state of installing the command line tool.
+type install struct {
+	busy bool
+	path string // where it was installed
+	err  string
+}
+
 // Page is the settings page's state: a draft of the settings until Save.
 type Page struct {
 	o        Options
@@ -64,6 +71,7 @@ type Page struct {
 	hour     float64
 	channels []*channel
 	mcp      bool
+	cli      install
 	newType  string
 	msg      string
 	err      string
@@ -246,6 +254,37 @@ func (p *Page) mcpView(c *ui.Context) {
 		ui.Divider(c)
 		connect(c, "Connect any agent with this command", shellCommand(cmd), "Copy command")
 		connect(c, "Claude Code", "claude mcp add vpsgogo -- "+shellCommand(cmd), "Copy Claude Code command")
+		p.cliView(c)
+	})
+}
+
+func (p *Page) cliView(c *ui.Context) {
+	kit.Muted(c, "Command line")
+	ui.Text(c, "Agents with a shell can run vpsgogo servers, vpsgogo facts <server> and more.").Wrap()
+	ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+		if ui.Button(c, "Install command line tool").Disabled(p.cli.busy).Clicked() {
+			p.installCLI()
+		}
+		if p.cli.err != "" {
+			ui.Text(c, p.cli.err).TextColor(theme.Text(c, theme.Bad)).Wrap()
+		}
+	})
+	if p.cli.path != "" {
+		ui.Text(c, "Installed at "+p.cli.path+".").Wrap()
+		kit.Muted(c, "If your shell can't find vpsgogo, add ~/.local/bin to your PATH.").Wrap()
+	}
+}
+
+func (p *Page) installCLI() {
+	p.cli = install{busy: true}
+	p.o.Runner.Go(func(post func(func())) {
+		path, err := p.o.Backend.InstallCLI(context.Background())
+		post(func() {
+			p.cli = install{path: path}
+			if err != nil {
+				p.cli = install{err: err.Error()}
+			}
+		})
 	})
 }
 

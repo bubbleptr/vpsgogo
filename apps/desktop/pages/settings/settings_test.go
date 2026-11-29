@@ -257,3 +257,24 @@ func TestSaveThatDidNotSyncOffersRetry(t *testing.T) {
 		t.Fatalf("retry: %+v", g.b.SavedSettings())
 	}
 }
+
+func TestInstallCommandLineTool(t *testing.T) {
+	g := newRig(t, services.Settings{RemindHour: 9, MCP: true})
+	g.click("Install command line tool")
+	if a, _ := g.tt.AccessByRole(ui.RoleButton, "Install command line tool"); !a.Disabled {
+		t.Fatal("Install is enabled while it runs")
+	}
+	g.flush()
+	g.want("Installed at "+fake.CLIPath+".", "If your shell can't find vpsgogo, add ~/.local/bin to your PATH.")
+	if g.b.Count("InstallCLI") != 1 {
+		t.Fatal("InstallCLI was not called")
+	}
+
+	g.b.InstallCLIErr = errors.New("services: ~/.local/bin/vpsgogo is not ours")
+	g.click("Install command line tool")
+	g.flush()
+	g.want("services: ~/.local/bin/vpsgogo is not ours")
+	if g.tt.HasText("Installed at " + fake.CLIPath + ".") {
+		t.Fatal("a failed install still says installed")
+	}
+}
