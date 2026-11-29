@@ -279,7 +279,9 @@ func TestProvisionFreshVPS(t *testing.T) {
 		}
 		vmNow, _ := strconv.ParseInt(mustVM(t, "date +%s"), 10, 64)
 		latest := samples[len(samples)-1]
-		if age := time.Unix(vmNow, 0).Sub(latest.Time); age < 0 || age > 30*time.Second {
+		// date +%s drops the fraction: compare whole seconds, or a sample from
+		// earlier in the same second looks as if it came from the future.
+		if age := time.Unix(vmNow, 0).Sub(latest.Time.Truncate(time.Second)); age < 0 || age > 30*time.Second {
 			t.Errorf("latest sample is %v old (VM clock): %+v", age, latest)
 		}
 		if latest.MemTotal == 0 || len(latest.Disks) == 0 || latest.Uptime == 0 {
