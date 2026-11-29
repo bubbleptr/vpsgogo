@@ -32,6 +32,11 @@ const (
 	OfflineAfter = 3
 )
 
+// Lookback is how far back the page keeps samples for the alert rules,
+// and how far back the first poll of a server asks: the CPU rule's span
+// and a poll to spare.
+var Lookback = monitoring.DefaultRules().CPUFor + PollEvery
+
 // Options are what the page needs. Without a Backend the page shows only
 // the app info, as the standalone page of main.go does.
 type Options struct {
@@ -156,7 +161,12 @@ func (p *Page) poll(c *ui.Context, servers []fleet.Server) {
 
 func (p *Page) start(id string, st *status) {
 	st.inFlight = true
+	// A poll asks for the last minute; the first, with nothing kept yet,
+	// as far back as the alert rules look, so an alert shows at once.
 	since := p.o.Now().Add(-time.Minute)
+	if len(st.recent) == 0 {
+		since = p.o.Now().Add(-Lookback)
+	}
 	b := p.o.Backend
 	p.o.Runner.Go(func(post func(func())) {
 		ctx, cancel := context.WithTimeout(context.Background(), PollTimeout)
@@ -206,7 +216,7 @@ func (st *status) keep(samples []monitoring.Sample) {
 	if len(st.recent) == 0 {
 		return
 	}
-	cutoff := st.recent[len(st.recent)-1].Time.Add(-monitoring.DefaultRules().CPUFor - PollEvery)
+	cutoff := st.recent[len(st.recent)-1].Time.Add(-Lookback)
 	i := 0
 	for i < len(st.recent) && st.recent[i].Time.Before(cutoff) {
 		i++

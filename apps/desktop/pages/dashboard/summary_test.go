@@ -96,3 +96,16 @@ func TestOfflineIsGreyNotRed(t *testing.T) {
 		}
 	}
 }
+
+// A server whose CPU has been high for a while shows its alert on the
+// first load: the first poll looks back as far as the CPU rule does.
+func TestSummaryShowsALongCPUAlertOnFirstLoad(t *testing.T) {
+	g := newRig(t, web)
+	var hist []monitoring.Sample
+	for at := now.Add(-10 * time.Minute); !at.After(now); at = at.Add(10 * time.Second) {
+		hist = append(hist, monitoring.Sample{Time: at, CPU: 95})
+	}
+	g.b.SetHistory("srv-1", hist...)
+	g.flush()
+	g.want("1 firing", "Alert firing")
+}

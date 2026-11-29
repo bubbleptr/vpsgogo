@@ -92,14 +92,18 @@ func TestCardShowsLatestSampleAndDaysLeft(t *testing.T) {
 	if err := g.tt.Click("Open web-1"); err != nil || g.opened != "srv-1" {
 		t.Fatalf("open: %v, opened %q", err, g.opened)
 	}
-	var since time.Time
+	// The first poll looks back as far as the alert rules; later polls,
+	// with samples kept, the last minute.
+	g.tt.Advance(PollEvery)
+	g.flush()
+	var since []time.Time
 	for _, c := range g.b.Calls() {
 		if c.Method == "History" {
-			since = c.Args[1].(time.Time)
+			since = append(since, c.Args[1].(time.Time))
 		}
 	}
-	if want := now.Add(-time.Minute); !since.Equal(want) {
-		t.Fatalf("History since %v, want %v", since, want)
+	if len(since) != 2 || !since[0].Equal(now.Add(-Lookback)) || !since[1].Equal(now.Add(-time.Minute)) {
+		t.Fatalf("History since %v, want %v then %v", since, now.Add(-Lookback), now.Add(-time.Minute))
 	}
 }
 
