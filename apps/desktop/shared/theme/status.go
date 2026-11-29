@@ -60,3 +60,10 @@ func Label(c *ui.Context, s Status, text string) ui.Element {
 		ui.Text(c, text).FontWeight(600).TextColor(sw.OnFill).NoWrap()
 	})
 }
+
+// Fill is the status's fill and the color for words on it, as on a label
+// or a marked day.
+func Fill(c *ui.Context, s Status) (fill, text ui.Color) {
+	sw := swatchOf(s, c.Theme().Dark)
+	return sw.Fill, sw.OnFill
+}

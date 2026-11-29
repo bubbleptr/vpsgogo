@@ -15,6 +15,7 @@ import (
 	"github.com/bubbleptr/vpsgogo/apps/desktop/entities/store"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/services"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/async"
+	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/kit"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/theme"
 	"github.com/bubbleptr/vpsgogo/packages/core/renewal"
 	"github.com/egoist/mygo/ui"
@@ -47,7 +48,6 @@ func New(o Options) *Page { return &Page{o: o} }
 
 // View builds the page.
 func (p *Page) View(c *ui.Context) {
-	pal := theme.For(c)
 	today := p.o.Today()
 	if p.month.IsZero() {
 		p.month = renewal.Date{Year: today.Year, Month: today.Month, Day: 1}
@@ -55,42 +55,47 @@ func (p *Page) View(c *ui.Context) {
 	plans := slices.Clone(p.o.Store.Plans)
 	slices.SortStableFunc(plans, func(a, b renewal.Subscription) int { return a.DaysLeft(today) - b.DaysLeft(today) })
 	ui.Scroll(c).Fill().Children(func() {
-		ui.Column(c).Padding(32).Gap(16).Children(func() {
-			ui.Text(c, "Upcoming renewals").FontSize(22).FontWeight(800).TextColor(pal.Ink)
-			p.spend(c, pal, plans, today)
-			p.calendar(c, pal, plans, today)
-			p.list(c, pal, plans, today)
+		ui.Column(c).Padding(24).Gap(16).Children(func() {
+			ui.Text(c, "Upcoming renewals").FontSize(24).FontWeight(700)
+			p.spend(c, plans, today)
+			kit.Card(c).AlignSelf(ui.Start).Children(func() {
+				p.calendar(c, plans, today)
+			})
+			p.list(c, plans, today)
 		})
 	})
 }
 
-func (p *Page) spend(c *ui.Context, pal theme.Palette, plans []renewal.Subscription, today renewal.Date) {
-	monthStart := renewal.Date{Year: today.Year, Month: today.Month, Day: 1}
-	monthEnd := renewal.DateOf(time.Date(today.Year, today.Month+1, 0, 0, 0, 0, 0, time.UTC))
+func (p *Page) spend(c *ui.Context, plans []renewal.Subscription, today renewal.Date) {
+	monthStart, monthEnd := plan.Month(today)
 	yearStart := renewal.Date{Year: today.Year, Month: time.January, Day: 1}
 	yearEnd := renewal.Date{Year: today.Year, Month: time.December, Day: 31}
-	ui.Text(c, "This month: "+amounts(renewal.Spend(plans, monthStart, monthEnd))).FontWeight(700).TextColor(pal.Ink)
-	ui.Text(c, "This year: "+amounts(renewal.Spend(plans, yearStart, yearEnd))).FontWeight(700).TextColor(pal.Ink)
+	ui.Row(c).Wrap().Gap(12).Children(func() {
+		for _, line := range []string{
+			"This month: " + amounts(renewal.Spend(plans, monthStart, monthEnd)),
+			"This year: " + amounts(renewal.Spend(plans, yearStart, yearEnd)),
+		} {
+			kit.Card(c.Key(line[:9])).Width(220).Grow(1).Children(func() {
+				ui.Text(c, line).FontSize(15).FontWeight(600).Wrap()
+			})
+		}
+	})
 }
 
 func amounts(as []renewal.Amount) string {
-	if len(as) == 0 {
-		return "nothing due"
+	if s := plan.Amounts(as); s != "" {
+		return s
 	}
-	parts := make([]string, len(as))
-	for i, a := range as {
-		parts[i] = strings.TrimSpace(a.Total + " " + a.Currency)
-	}
-	return strings.Join(parts, " · ")
+	return "nothing due"
 }
 
-func (p *Page) calendar(c *ui.Context, pal theme.Palette, plans []renewal.Subscription, today renewal.Date) {
+func (p *Page) calendar(c *ui.Context, plans []renewal.Subscription, today renewal.Date) {
 	first := time.Date(p.month.Year, p.month.Month, 1, 0, 0, 0, 0, time.UTC)
-	ui.Row(c).Gap(8).Children(func() {
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, first.Format("January 2006")).FontSize(17).FontWeight(700).Width(170)
 		if ui.Button(c, "Previous month").Clicked() {
 			p.month = renewal.DateOf(first.AddDate(0, -1, 0))
 		}
-		ui.Text(c, first.Format("January 2006")).FontSize(18).FontWeight(700).TextColor(pal.Ink).Width(180)
 		if ui.Button(c, "Next month").Clicked() {
 			p.month = renewal.DateOf(first.AddDate(0, 1, 0))
 		}
@@ -103,7 +108,7 @@ func (p *Page) calendar(c *ui.Context, pal theme.Palette, plans []renewal.Subscr
 	ui.Column(c).Gap(4).Children(func() {
 		ui.Row(c).Gap(4).Children(func() {
 			for _, wd := range []string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"} {
-				ui.Text(c, wd).Width(cell).TextColor(pal.Ink).Opacity(.6)
+				kit.Muted(c, wd).FontSize(12).Width(cell).TextAlign(ui.Center)
 			}
 		})
 		start := first.AddDate(0, 0, -int(first.Weekday()))
@@ -111,29 +116,34 @@ func (p *Page) calendar(c *ui.Context, pal theme.Palette, plans []renewal.Subscr
 			ui.Row(c.Key(week)).Gap(4).Children(func() {
 				for wd := range 7 {
 					day := start.AddDate(0, 0, week*7+wd)
-					p.day(c.Key(wd), pal, day, expiring[renewal.DateOf(day)], today)
+					p.day(c.Key(wd), day, expiring[renewal.DateOf(day)], today)
 				}
 			})
 		}
 	})
 }
 
-func (p *Page) day(c *ui.Context, pal theme.Palette, day time.Time, subs []renewal.Subscription, today renewal.Date) {
-	box := ui.Column(c).Width(48).Height(40).Radius(8).Padding(4)
+func (p *Page) day(c *ui.Context, day time.Time, subs []renewal.Subscription, today renewal.Date) {
+	box := ui.Column(c).Width(48).Height(40).Radius(8).Padding(4).AlignItems(ui.Center).Justify(ui.Center)
 	d := renewal.DateOf(day)
 	inMonth := day.Month() == p.month.Month
+	t := c.Theme()
+	text := t.Text
 	if len(subs) > 0 && inMonth {
-		color := theme.Teal
+		// A plan that renews in time marks its day in the accent; one due
+		// soon or too late in its status's color.
+		fill, urgency := t.Accent, renewal.Calm
+		text = t.AccentText
 		for _, s := range subs {
-			switch s.Urgency(today) {
-			case renewal.Overdue:
-				color = theme.Coral
-			case renewal.Soon:
-				if color != theme.Coral {
-					color = theme.Amber
-				}
-			}
+			urgency = max(urgency, s.Urgency(today))
 		}
+		switch urgency {
+		case renewal.Overdue:
+			fill, text = theme.Fill(c, theme.Bad)
+		case renewal.Soon:
+			fill, text = theme.Fill(c, theme.Warn)
+		}
+		color := fill
 		names := make([]string, len(subs))
 		for i, s := range subs {
 			names[i] = p.o.Store.Name(s.ServerID)
@@ -141,30 +151,30 @@ func (p *Page) day(c *ui.Context, pal theme.Palette, day time.Time, subs []renew
 		box.Background(color).Label(fmt.Sprintf("%s: %s expires", day.Format("January 2, 2006"), strings.Join(names, ", ")))
 	}
 	if d == today {
-		box.Border(2, pal.Ink)
+		box.Border(2, t.Text)
 	}
 	box.Children(func() {
-		t := ui.Text(c, fmt.Sprint(day.Day())).TextColor(pal.Ink)
 		if !inMonth {
-			t.Opacity(.35)
+			text = t.TextMuted
 		}
+		ui.Text(c, fmt.Sprint(day.Day())).TextColor(text)
 	})
 }
 
-func (p *Page) list(c *ui.Context, pal theme.Palette, plans []renewal.Subscription, today renewal.Date) {
-	ui.Text(c, "Plans").FontSize(18).FontWeight(700).TextColor(pal.Ink)
+func (p *Page) list(c *ui.Context, plans []renewal.Subscription, today renewal.Date) {
+	ui.Text(c, "Plans").FontSize(17).FontWeight(700)
 	if len(plans) == 0 {
-		ui.Text(c, "No plans yet").TextColor(pal.Ink).Opacity(.7)
+		kit.Muted(c, "No plans yet")
 	}
 	if p.msg != "" {
-		ui.Text(c, p.msg).TextColor(theme.Green)
+		ui.Text(c, p.msg).TextColor(theme.Text(c, theme.Good))
 	}
 	if p.err != "" {
-		ui.Text(c, p.err).TextColor(theme.Coral)
+		ui.Text(c, p.err).TextColor(theme.Text(c, theme.Bad))
 	}
 	if p.warn != "" {
 		ui.Row(c).Gap(12).Children(func() {
-			ui.Text(c, p.warn).TextColor(theme.Amber)
+			ui.Text(c, p.warn).TextColor(theme.Text(c, theme.Warn))
 			if ui.Button(c, "Retry sync").Disabled(p.busy).Clicked() {
 				p.retrySync()
 			}
@@ -172,13 +182,17 @@ func (p *Page) list(c *ui.Context, pal theme.Palette, plans []renewal.Subscripti
 	}
 	for _, s := range plans {
 		name := p.o.Store.Name(s.ServerID)
-		ui.Row(c.Key(s.ServerID)).Gap(16).Padding(12).Radius(12).Background(pal.Paper).Children(func() {
-			ui.Text(c, name).FontWeight(700).TextColor(pal.Ink).Width(160)
-			ui.Text(c, plan.Summary(s)).TextColor(pal.Ink).Grow(1)
-			plan.Badge(c, s, today)
-			if ui.Button(c, "Mark renewed").Label("Mark " + name + " renewed").Disabled(p.busy).Clicked() {
-				p.renew(s.ServerID, name)
-			}
+		kit.Card(c.Key(s.ServerID)).Children(func() {
+			ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
+				ui.Column(c).Gap(2).Grow(1).Width(240).Children(func() {
+					ui.Text(c, name).FontWeight(700)
+					kit.Muted(c, plan.Summary(s)).Wrap()
+				})
+				plan.Badge(c, s, today)
+				if ui.Button(c, "Mark renewed").Label("Mark " + name + " renewed").Disabled(p.busy).Clicked() {
+					p.renew(s.ServerID, name)
+				}
+			})
 		})
 	}
 }
