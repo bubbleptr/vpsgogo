@@ -207,43 +207,82 @@ func (a *App) openServer(id string) {
 var navIDs = map[route]string{routeDashboard: "dashboard", routeRenewals: "renewals", routeSettings: "settings"}
 
 // View builds the window's content: the sidebar, and the page beside it.
+// The window has no title bar: the window controls sit over the view, the
+// sidebar starts under them, and the band above the page drags the window.
 func (a *App) View(c *ui.Context) {
+	t := c.Theme()
+	bar := c.TitleBar()
+	// The sidebar's material shows where the view draws no background.
+	vibrant := c.Vibrancy()
+	if vibrant {
+		c.Root().Background(ui.Transparent)
+	}
 	if a.welcoming && a.store.Loaded {
-		a.welcome.View(c)
+		ui.Column(c).Fill().Background(t.Background).Children(func() {
+			dragBand(c, bar)
+			ui.Column(c).Grow(1).MinHeight(0).Children(func() { a.welcome.View(c) })
+		})
 		return
 	}
 	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
-		selected := navIDs[a.route]
-		nav := ui.Sidebar(c, &selected, func() {
-			ui.SidebarItem(c, "dashboard", nil, "Dashboard")
-			ui.SidebarItem(c, "renewals", nil, "Renewals")
-			ui.SidebarItem(c, "settings", nil, "Settings")
-		}).Width(200)
-		if nav.Changed() {
-			for r, id := range navIDs {
-				if id == selected {
-					a.navigate(r)
+		side := ui.Column(c).Width(200).Shrink(0)
+		if !vibrant {
+			side.Background(t.Surface)
+		}
+		side.Children(func() {
+			ui.Box(c).Height(bar.Bottom).Shrink(0).DragWindow()
+			selected := navIDs[a.route]
+			nav := ui.Sidebar(c, &selected, func() {
+				ui.SidebarItem(c, "dashboard", nil, "Dashboard")
+				ui.SidebarItem(c, "renewals", nil, "Renewals")
+				ui.SidebarItem(c, "settings", nil, "Settings")
+			}).Grow(1).Label("Pages")
+			if vibrant {
+				nav.Background(ui.Transparent)
+			}
+			if nav.Changed() {
+				for r, id := range navIDs {
+					if id == selected {
+						a.navigate(r)
+					}
 				}
 			}
-		}
-		ui.Column(c).Grow(1).Shrink(1).Children(func() {
-			switch {
-			case a.loadErr != "":
-				ui.Column(c).Padding(32).Gap(12).Children(func() {
-					ui.Text(c, "VPSGoGo could not load your servers").FontWeight(700)
-					ui.Text(c, a.loadErr).TextColor(theme.Text(c, theme.Bad))
-					if ui.Button(c, "Try again").Clicked() {
-						a.load()
-					}
-				})
-			case !a.store.Loaded:
-				ui.Text(c, "Loading…").Padding(32)
-			default:
-				a.page(c)
-			}
+		})
+		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Background(t.Background).Children(func() {
+			dragBand(c, bar)
+			ui.Column(c).Grow(1).MinHeight(0).Children(func() {
+				switch {
+				case a.loadErr != "":
+					ui.Column(c).Padding(32).Gap(12).Children(func() {
+						ui.Text(c, "VPSGoGo could not load your servers").FontWeight(700)
+						ui.Text(c, a.loadErr).TextColor(theme.Text(c, theme.Bad))
+						if ui.Button(c, "Try again").Clicked() {
+							a.load()
+						}
+					})
+				case !a.store.Loaded:
+					ui.Text(c, "Loading…").Padding(32)
+				default:
+					a.page(c)
+				}
+			})
 		})
 	})
 }
+
+// dragBand is the strip above a page that moves the window, in place of
+// a title bar: as tall as the window controls, less the page's own top
+// padding, so that the heading sits just under them. It is empty in full
+// screen, where the controls hide.
+func dragBand(c *ui.Context, bar ui.TitleBar) {
+	if h := bar.Bottom - pageTopPadding; h > 0 {
+		ui.Box(c).Height(h).Shrink(0).DragWindow()
+	}
+}
+
+// pageTopPadding is the part of a page's top padding (24) that may sit
+// beside the window controls.
+const pageTopPadding = 16
 
 func (a *App) page(c *ui.Context) {
 	switch a.route {

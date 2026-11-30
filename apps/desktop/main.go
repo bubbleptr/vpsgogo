@@ -75,8 +75,13 @@ func main() {
 			MinWidth:        720,
 			MinHeight:       480,
 			BackgroundColor: theme.WindowBackground,
-			StateKey:        "main",
-			Content:         ui.View(shell.View),
+			// No title bar: the traffic lights sit inset over the sidebar,
+			// which shows the desktop through its material.
+			TitleBarStyle:  mygo.TitleBarHiddenInset,
+			TitleBarHeight: 52,
+			Vibrancy:       mygo.VibrancySidebar,
+			StateKey:       "main",
+			Content:        ui.View(shell.View),
 		})
 		runner.Bind(win.Update)
 	})
