@@ -46,15 +46,19 @@ func (s *shot) click(label string) {
 	}
 }
 
-// reveal scrolls the page until label is inside the window, as in the
-// 720×480 renders.
+// reveal scrolls the page until label shows, as in the 720×480 renders:
+// until it is in the top three quarters of the window, clear of what is
+// pinned below the scroll area, or the page scrolls no further.
 func (s *shot) reveal(label string) {
 	for range 20 {
 		r, ok := s.tt.Find(label)
-		if !ok || r.Y+r.H <= float32(s.h) {
+		if !ok || r.Y+r.H <= float32(s.h)*3/4 {
 			return
 		}
 		s.tt.Scroll(float32(s.w)/2, float32(s.h)/2, 0, 200)
+		if moved, _ := s.tt.Find(label); moved.Y == r.Y {
+			return
+		}
 	}
 }
 
@@ -65,10 +69,10 @@ func (s *shot) typeInto(label, text string) { s.click(label); s.tt.Type(text) }
 // the user's agent and has no monitoring yet.
 func seeded(b *fake.Backend) {
 	for i, srv := range []fleet.Server{
-		{ID: "srv-1", Name: "web-1", Host: "203.0.113.7", Port: 22, HostKeyFP: "SHA256:Qm9vdGluZyB0aGUgc2VydmVyIGtleQ"},
+		{ID: "srv-1", Name: "web-1", Host: "203.0.113.7", Port: 22, Provider: "Vultr", HostKeyFP: "SHA256:Qm9vdGluZyB0aGUgc2VydmVyIGtleQ"},
 		{ID: "srv-2", Name: "db-1", Host: "198.51.100.20", Port: 2222},
 		{ID: "srv-3", Name: "vpn-1", Host: "vpn.example.com", Port: 22},
-		{ID: "srv-4", Name: "osaka", Host: "198.51.100.4", Port: 22, User: "root", Imported: true},
+		{ID: "srv-4", Name: "osaka", Host: "198.51.100.4", Port: 22, User: "root", Provider: "DMIT", Imported: true},
 	} {
 		srv.CreatedAt = now.Add(-time.Duration(i+1) * 24 * time.Hour)
 		b.Seed(srv)

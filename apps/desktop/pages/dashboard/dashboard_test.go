@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -88,7 +89,7 @@ func TestCardShowsLatestSampleAndDaysLeft(t *testing.T) {
 			Disks: []monitoring.Disk{{Mount: "/", Used: 10 << 30, Total: 40 << 30}}},
 	)
 	g.flush()
-	g.want("web-1", "203.0.113.7:22", "online", "CPU 42%", "Memory 1.0 GB / 2.0 GB", "Disk 10.0 GB / 40.0 GB", "12 days left")
+	g.want("web-1", "203.0.113.7", "online", "CPU 42%", "Memory 1.0 GB / 2.0 GB", "Disk 10.0 GB / 40.0 GB", "12 days left")
 	if err := g.tt.Click("Open web-1"); err != nil || g.opened != "srv-1" {
 		t.Fatalf("open: %v, opened %q", err, g.opened)
 	}
@@ -205,5 +206,43 @@ func TestServerWithoutMonitoringIsNotPolled(t *testing.T) {
 			t.Fatal("polled a server that has no gogo-agent")
 		}
 	}
-	g.want("osaka", "Not set up", "Monitoring is not set up", "1 online · 1 not set up")
+	g.want("osaka", "Not set up", "1 online · 1 not set up")
+	if g.tt.HasText("Monitoring is not set up") {
+		t.Fatal("the card says twice that monitoring is not set up")
+	}
+}
+
+// The host line names the provider, and the port only where it is not
+// SSH's own.
+func TestHostLine(t *testing.T) {
+	g := newRig(t,
+		fleet.Server{ID: "a", Name: "a", Host: "198.51.100.1", Port: 22, Provider: "DMIT"},
+		fleet.Server{ID: "b", Name: "b", Host: "198.51.100.2", Port: 2222},
+		fleet.Server{ID: "c", Name: "c", Host: "198.51.100.3", Port: 22},
+	)
+	g.want("DMIT · 198.51.100.1", "198.51.100.2:2222", "198.51.100.3")
+	for _, s := range g.tt.Texts() {
+		if strings.HasSuffix(s, ":22") || strings.HasPrefix(s, " · ") {
+			t.Fatalf("host line %q", s)
+		}
+	}
+}
+
+// A last row with fewer cards keeps them as wide as the rows above, rather
+// than stretching one card across the page.
+func TestLastRowCardsKeepTheirWidth(t *testing.T) {
+	var servers []fleet.Server
+	for _, n := range []string{"a", "b", "c", "d"} {
+		servers = append(servers, fleet.Server{ID: n, Name: n, Host: "198.51.100.1", Port: 22})
+	}
+	g := newRig(t, servers...)
+	g.flush()
+	first, _ := g.tt.AccessByRole(ui.RoleButton, "Open a")
+	last, _ := g.tt.AccessByRole(ui.RoleButton, "Open d")
+	if last.Bounds.Y <= first.Bounds.Y {
+		t.Fatalf("d is not on a row below a: %v, %v", first.Bounds, last.Bounds)
+	}
+	if r1, r4 := first.Bounds.X+first.Bounds.W, last.Bounds.X+last.Bounds.W; r1 != r4 {
+		t.Fatalf("the last card ends at x=%v, the first at %v", r4, r1)
+	}
 }
