@@ -4,6 +4,7 @@ package app
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/bubbleptr/vpsgogo/apps/desktop/entities/store"
@@ -40,11 +41,13 @@ const (
 
 // App is the shell's state.
 type App struct {
-	o       Options
-	store   store.Store
-	route   route
-	loading bool
-	loadErr string
+	o     Options
+	store store.Store
+	route route
+	// serverID is the server routeServer shows.
+	serverID string
+	loading  bool
+	loadErr  string
 	// stale is set by a refresh that came before the first load landed;
 	// the load may hold an older fleet, so it refreshes again.
 	stale bool
@@ -199,12 +202,36 @@ func (a *App) navigate(r route) {
 
 func (a *App) openServer(id string) {
 	a.navigate(routeServer)
+	a.serverID = id
 	a.server.Open(id)
 }
 
-// navIDs are the sidebar's items; a server's page and the wizard select
-// none, so that choosing Dashboard from them is a change.
+// navIDs are the sidebar's pages; adding a server selects none.
 var navIDs = map[route]string{routeDashboard: "dashboard", routeRenewals: "renewals", routeSettings: "settings"}
+
+// serverItem is the sidebar's item for server id, under Servers.
+const serverItem = "server:"
+
+// selectedItem is the sidebar item of what the window shows.
+func (a *App) selectedItem() string {
+	if a.route == routeServer {
+		return serverItem + a.serverID
+	}
+	return navIDs[a.route]
+}
+
+// choose shows the sidebar item id, which the user chose.
+func (a *App) choose(id string) {
+	if srv, ok := strings.CutPrefix(id, serverItem); ok {
+		a.openServer(srv)
+		return
+	}
+	for r, nav := range navIDs {
+		if nav == id {
+			a.navigate(r)
+		}
+	}
+}
 
 // View builds the window's content: the sidebar, and the page beside it.
 // The window has no title bar: the window controls sit over the view, the
@@ -231,21 +258,24 @@ func (a *App) View(c *ui.Context) {
 		}
 		side.Children(func() {
 			ui.Box(c).Height(bar.Bottom).Shrink(0).DragWindow()
-			selected := navIDs[a.route]
+			selected := a.selectedItem()
 			nav := ui.Sidebar(c, &selected, func() {
 				ui.SidebarItem(c, "dashboard", nil, "Dashboard")
 				ui.SidebarItem(c, "renewals", nil, "Renewals")
 				ui.SidebarItem(c, "settings", nil, "Settings")
+				if len(a.store.Servers) > 0 {
+					ui.SidebarSection(c, "Servers", nil, func() {
+						for _, srv := range a.store.Servers {
+							ui.SidebarItem(c.Key(srv.ID), serverItem+srv.ID, nil, srv.Name)
+						}
+					})
+				}
 			}).Grow(1).Label("Pages")
 			if vibrant {
 				nav.Background(ui.Transparent)
 			}
 			if nav.Changed() {
-				for r, id := range navIDs {
-					if id == selected {
-						a.navigate(r)
-					}
-				}
+				a.choose(selected)
 			}
 		})
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Background(t.Background).Children(func() {
