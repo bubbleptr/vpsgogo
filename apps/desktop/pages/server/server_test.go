@@ -380,3 +380,31 @@ func TestRemovingAnImportedServerSaysItsLoginsStay(t *testing.T) {
 	g.click("Remove server")
 	g.want("The server keeps running with its own login settings.")
 }
+
+func TestInstallThatFinishesAfterLeavingAndComingBackStartsMetrics(t *testing.T) {
+	g := importedRig(t)
+	g.click("Install monitoring")
+	g.flush()
+	g.click("Trust and install") // still running
+	g.p.Close()
+	g.p.Open("srv-1")
+	g.flush()
+	if srv, _ := g.s.Server("srv-1"); srv.User != fleet.OpsUser {
+		t.Fatalf("store %+v", srv)
+	}
+	if g.b.Count("History") == 0 || g.b.Count("Stream") == 0 {
+		t.Fatal("the reopened page shows no metrics for the installed server")
+	}
+}
+
+func TestInstallThatFinishesAfterLeavingStartsNothing(t *testing.T) {
+	g := importedRig(t)
+	g.click("Install monitoring")
+	g.flush()
+	g.click("Trust and install")
+	g.p.Close()
+	g.flush()
+	if n := g.b.Count("History") + g.b.Count("Stream"); n != 0 {
+		t.Fatalf("%d metric calls for a page that is closed", n)
+	}
+}

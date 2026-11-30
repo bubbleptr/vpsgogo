@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
@@ -52,7 +53,7 @@ func TestAgentKeyLogsIn(t *testing.T) {
 	signer, _ := ssh.NewSignerFromKey(priv)
 	s.authorize(signer.PublicKey())
 
-	auth, closer, err := AgentAuth(serveAgent(t, priv))
+	auth, closer, err := AgentAuth(context.Background(), serveAgent(t, priv))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,8 +75,61 @@ func TestAgentProblemsAreTold(t *testing.T) {
 		{"agent gone", "/tmp/vga-none/agent.sock", ErrNoAgent},
 		{"no keys loaded", serveAgent(t), ErrAgentEmpty},
 	} {
-		if _, _, err := AgentAuth(c.sock); !errors.Is(err, c.want) {
+		if _, _, err := AgentAuth(context.Background(), c.sock); !errors.Is(err, c.want) {
 			t.Errorf("%s: err = %v, want %v", c.name, err, c.want)
 		}
+	}
+}
+
+func TestAgentThatNeverAnswersGivesUp(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "vga")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	sock := filepath.Join(dir, "agent.sock")
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	go func() { // accepts, never answers
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			defer c.Close()
+		}
+	}()
+	old := agentTimeout
+	agentTimeout = 200 * time.Millisecond
+	defer func() { agentTimeout = old }()
+
+	done := make(chan error, 1)
+	go func() {
+		_, _, err := AgentAuth(context.Background(), sock)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrNoAgent) {
+			t.Fatalf("err = %v, want ErrNoAgent", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("AgentAuth hangs on an agent that does not answer")
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	agentTimeout = time.Hour
+	go func() {
+		_, _, err := AgentAuth(ctx, sock)
+		done <- err
+	}()
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("AgentAuth ignores its context")
 	}
 }

@@ -58,7 +58,7 @@ func (l *Live) InstallMonitoring(ctx context.Context, id, fingerprint string, pr
 	}
 	var auth ssh.AuthMethod
 	if srv.User != provisioning.OpsUser { // a rerun logs in as gogo
-		a, closer, err := sshx.AgentAuth(l.sshAuthSock)
+		a, closer, err := sshx.AgentAuth(ctx, l.sshAuthSock)
 		if err != nil {
 			return err
 		}

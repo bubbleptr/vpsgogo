@@ -69,6 +69,8 @@ type Page struct {
 	confirming bool
 	removeErr  string
 	inst       *install // installing monitoring, once asked
+	// shown is whether the page is open, as Open and Close tell.
+	shown bool
 }
 
 // New returns the page, showing no server until Open.
@@ -77,7 +79,7 @@ func New(o Options) *Page { return &Page{o: o} }
 // Open shows server id and starts loading its history and its stream.
 func (p *Page) Open(id string) {
 	p.Close()
-	*p = Page{o: p.o, id: id, gen: p.gen, histGen: p.histGen + 1, streamGen: p.streamGen + 1}
+	*p = Page{o: p.o, id: id, shown: true, gen: p.gen, histGen: p.histGen + 1, streamGen: p.streamGen + 1}
 	if p.monitored() {
 		p.loadHistory()
 		p.stream()
@@ -92,6 +94,7 @@ func (p *Page) Close() {
 	}
 	p.gen++
 	p.streamGen++
+	p.shown = false
 }
 
 func (p *Page) loadHistory() {

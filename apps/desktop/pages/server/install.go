@@ -96,7 +96,7 @@ func (p *Page) confirmInstall(c *ui.Context, srv fleet.Server) {
 func (p *Page) runInstall(id string) {
 	in := p.inst
 	in.busy, in.err, in.progress = true, "", nil
-	fp, gen := in.fingerprint, p.gen
+	fp := in.fingerprint
 	p.o.Runner.Go(func(post func(func())) {
 		err := p.o.Backend.InstallMonitoring(context.Background(), id, fp, func(r provisioning.StepResult) {
 			post(func() { in.progress = append(in.progress, r) })
@@ -111,7 +111,9 @@ func (p *Page) runInstall(id string) {
 				srv.User, srv.HostKeyFP = fleet.OpsUser, fp
 				p.o.Store.PutServer(srv)
 			}
-			if gen == p.gen && p.id == id {
+			// The page may have been left and opened again since: a page
+			// showing this server starts its metrics either way.
+			if p.shown && p.id == id && p.cancel == nil {
 				p.inst = nil
 				p.loadHistory()
 				p.stream()

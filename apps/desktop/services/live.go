@@ -376,18 +376,8 @@ func (l *Live) TestChannel(ctx context.Context, ch notify.ChannelConfig) error {
 func (l *Live) sync(ctx context.Context, ids []string, withNotify bool) error {
 	var errs []error
 	for _, id := range ids {
-		srv, err := l.fleet.Get(ctx, id)
-		switch {
-		case errors.Is(err, fleet.ErrNotFound):
-			continue
-		case err != nil:
+		if err := l.syncServer(ctx, id, withNotify); err != nil {
 			errs = append(errs, err)
-			continue
-		case srv.User != provisioning.OpsUser:
-			continue
-		}
-		if err := l.syncServer(ctx, srv, withNotify); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", srv.Name, err))
 		}
 	}
 	if len(errs) > 0 {
@@ -396,8 +386,27 @@ func (l *Live) sync(ctx context.Context, ids []string, withNotify bool) error {
 	return nil
 }
 
-func (l *Live) syncServer(ctx context.Context, srv fleet.Server, withNotify bool) error {
-	defer l.locks.lock(srv.ID)()
+// syncServer syncs server id if it is provisioned. It looks only once it
+// holds the server's lock: an install that holds it may be about to make
+// the server provisioned, with what was stored when the install began.
+func (l *Live) syncServer(ctx context.Context, id string, withNotify bool) error {
+	defer l.locks.lock(id)()
+	srv, err := l.fleet.Get(ctx, id)
+	switch {
+	case errors.Is(err, fleet.ErrNotFound):
+		return nil
+	case err != nil:
+		return err
+	case srv.User != provisioning.OpsUser:
+		return nil
+	}
+	if err := l.syncAgent(ctx, srv, withNotify); err != nil {
+		return fmt.Errorf("%s: %w", srv.Name, err)
+	}
+	return nil
+}
+
+func (l *Live) syncAgent(ctx context.Context, srv fleet.Server, withNotify bool) error {
 	p := l.provisioner()
 	if withNotify {
 		n, err := l.notifyConfig()
