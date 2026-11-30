@@ -2,12 +2,17 @@ package install
 
 import (
 	"errors"
+	"fmt"
+	"image/png"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/bubbleptr/vpsgogo/apps/desktop/entities/store"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/services/fake"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/async"
 	"github.com/bubbleptr/vpsgogo/packages/core/fleet"
+	"github.com/bubbleptr/vpsgogo/packages/core/provisioning"
 	"github.com/bubbleptr/vpsgogo/packages/core/sshx"
 	"github.com/egoist/mygo/ui"
 )
@@ -127,6 +132,9 @@ func TestAFailureLeavesTheRestToInstall(t *testing.T) {
 		t.Fatal("osaka was not installed after tokyo failed")
 	}
 	g.want("gogo-agent failed to start")
+	if g.tt.HasText("Trust and install on") {
+		t.Fatal("offers both Trust and install and Retry failed for the same server")
+	}
 	g.click("Retry failed")
 	g.flush()
 	if g.user(tokyo.ID) != fleet.OpsUser {
@@ -134,5 +142,31 @@ func TestAFailureLeavesTheRestToInstall(t *testing.T) {
 	}
 	if n := g.b.Count("InstallMonitoring"); n != 3 {
 		t.Fatalf("%d installs, want 3: the retry ran osaka again", n)
+	}
+}
+
+// TestScreens renders the page with a server installed, one failed with
+// what to fix and one whose key changed, into $SCREENS when it is set.
+func TestScreens(t *testing.T) {
+	dir := os.Getenv("SCREENS")
+	if dir == "" {
+		t.Skip("SCREENS is not set")
+	}
+	g := newRig(t, tokyo, osaka, seoul)
+	g.b.InstallErr = fmt.Errorf("%w (kieran): exit status 1", provisioning.ErrNoSudo)
+	g.open()
+	g.click("Trust and install on 2 servers")
+	g.flush()
+	for _, size := range []struct{ w, h int }{{1200, 800}, {720, 480}} {
+		g.tt.SetSize(size.w, size.h)
+		g.tt.Frame()
+		f, err := os.Create(filepath.Join(dir, fmt.Sprintf("install-mixed-%dx%d.png", size.w, size.h)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := png.Encode(f, g.tt.Image()); err != nil {
+			t.Fatal(err)
+		}
+		f.Close()
 	}
 }

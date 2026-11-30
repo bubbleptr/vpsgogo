@@ -146,20 +146,22 @@ func (p *Page) install(rows []*row) {
 	})
 }
 
+// chosen are the servers the user picked that have not been tried yet.
 func (p *Page) chosen() []*row {
 	var out []*row
 	for _, r := range p.rows {
-		if r.chosen && r.fp != "" && r.state != installed {
+		if r.chosen && r.fp != "" && r.state == idle {
 			out = append(out, r)
 		}
 	}
 	return out
 }
 
+// failed are the picked servers whose install failed, for Retry failed.
 func (p *Page) failed() []*row {
 	var out []*row
 	for _, r := range p.rows {
-		if r.state == failed {
+		if r.state == failed && r.chosen {
 			out = append(out, r)
 		}
 	}

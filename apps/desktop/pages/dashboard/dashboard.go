@@ -88,7 +88,7 @@ func (p *Page) Opened() {
 // View builds the page.
 func (p *Page) View(c *ui.Context) {
 	ui.Column(c).Fill().Padding(24).Gap(16).Children(func() {
-		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "VPSGoGo").FontSize(kit.Rem(c, 24)).FontWeight(700).Grow(1)
 			if n := p.waiting(); n > 0 && p.o.OnInstall != nil {
 				label := "Install monitoring on 1 server"
