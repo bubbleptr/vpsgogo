@@ -49,6 +49,7 @@ type row struct {
 	state    state
 	steps    []provisioning.StepResult
 	err      error
+	details  bool // the raw error of a failure shows
 }
 
 // Page is the page's state.
@@ -253,12 +254,7 @@ func (p *Page) row(c *ui.Context, r *row) {
 		}
 		kit.Muted(c, step+"…")
 	case failed:
-		if fix := installmonitoring.Fix(r.err, r.srv); fix != "" {
-			ui.Text(c, fix).TextColor(theme.Text(c, theme.Bad)).Wrap()
-			kit.Muted(c, r.err.Error()).FontSize(kit.Rem(c, 12)).Wrap().Selectable()
-		} else {
-			ui.Text(c, r.err.Error()).TextColor(theme.Text(c, theme.Bad)).Wrap()
-		}
+		installmonitoring.Failure(c, r.err, r.srv, &r.details)
 	}
 }
 

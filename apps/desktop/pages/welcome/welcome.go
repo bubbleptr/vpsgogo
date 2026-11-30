@@ -65,7 +65,8 @@ func (p *Page) Open() {
 // View builds the wizard, which fills the window.
 func (p *Page) View(c *ui.Context) {
 	ui.Scroll(c).Fill().Children(func() {
-		ui.Column(c).Padding(32).Gap(16).MaxWidth(680).Children(func() {
+		// A column in the middle of the window, which the wizard fills.
+		ui.Column(c).Padding(32).Gap(16).MaxWidth(680).AlignSelf(ui.Center).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "Welcome to VPSGoGo").FontSize(kit.Rem(c, 24)).FontWeight(700).Grow(1)
 				if ui.Button(c, "Skip setup").Disabled(p.busy).Clicked() {
@@ -107,7 +108,7 @@ func (p *Page) notifyView(c *ui.Context) {
 	kit.Card(c).Children(func() {
 		ui.Form(c, func() {
 			was := p.newType
-			ui.Field(c, "Channel type", func() { ui.Select(c, &p.newType, channelform.Types) })
+			ui.Field(c, "Channel type", func() { channelform.TypeSelect(c, &p.newType) })
 			if p.newType != was {
 				p.channel = channelform.Edit(notify.ChannelConfig{Type: p.newType})
 			}
@@ -120,7 +121,7 @@ func (p *Page) notifyView(c *ui.Context) {
 			p.channel.Result(c)
 		})
 	})
-	p.buttons(c, "Continue", p.saveChannel, "Skip")
+	p.buttons(c, "Continue", p.saveChannel, "Skip this step")
 }
 
 func (p *Page) saveChannel() {
@@ -154,7 +155,7 @@ func (p *Page) agentView(c *ui.Context) {
 		agentsetup.PromptView(c, p.o.Info.Executable)
 		kit.Muted(c, "Have servers already? Ask your agent to add them. It finds them in your notes or SSH config and asks you before adding each one.").Wrap()
 	})
-	skip := "Skip"
+	skip := "Skip this step"
 	if p.o.Store.Settings.MCP {
 		skip = ""
 	}

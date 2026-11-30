@@ -5,11 +5,15 @@
 package settings
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/bubbleptr/vpsgogo/apps/desktop/entities/store"
@@ -35,7 +39,7 @@ type Options struct {
 type Page struct {
 	o        Options
 	timezone string
-	hour     float64
+	hour     string // the hour of the day reminders go, "0" to "23"
 	channels []*channelform.Channel
 	mcp      bool
 	newType  string
@@ -59,7 +63,7 @@ func (p *Page) Open() {
 		return
 	}
 	s := p.o.Store.Settings
-	*p = Page{o: p.o, gen: p.gen + 1, newType: channelform.Types[0], timezone: s.Timezone, hour: float64(s.RemindHour), mcp: s.MCP}
+	*p = Page{o: p.o, gen: p.gen + 1, newType: channelform.Types[0], timezone: s.Timezone, hour: strconv.Itoa(s.RemindHour), mcp: s.MCP}
 	for _, cfg := range s.Channels {
 		p.channels = append(p.channels, channelform.Edit(cfg))
 	}
@@ -106,9 +110,9 @@ func (p *Page) View(c *ui.Context) {
 			ui.Column(c).Padding(8, 24, 24, 24).Gap(16).MaxWidth(760).Children(func() {
 				kit.Card(c).Children(func() {
 					ui.Form(c, func() {
-						ui.Field(c, "Timezone", func() { ui.TextInput(c, &p.timezone).Placeholder("System") }).
+						ui.Field(c, "Timezone", func() { ui.Autocomplete(c, &p.timezone, zones()).Placeholder("System") }).
 							Description("Such as Asia/Shanghai. Renewal dates and reminders follow it.")
-						ui.Field(c, "Remind at hour", func() { ui.NumberInput(c, &p.hour, 0, 23, 1) })
+						ui.Field(c, "Remind at", func() { kit.Select(c, &p.hour, hourValues, hourLabels).AlignSelf(ui.Start) })
 					})
 				})
 				p.channelsView(c)
@@ -150,7 +154,7 @@ func (p *Page) channelsView(c *ui.Context) {
 		p.channels = slices.Delete(p.channels, remove, remove+1)
 	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Select(c, &p.newType, channelform.Types).Label("Channel type")
+		channelform.TypeSelect(c, &p.newType).Label("Channel type")
 		if ui.Button(c, "Add channel").Clicked() {
 			p.channels = append(p.channels, channelform.Edit(notify.ChannelConfig{Type: p.newType}))
 		}
@@ -180,7 +184,7 @@ func (p *Page) save() {
 			return
 		}
 	}
-	s := services.Settings{Timezone: tz, RemindHour: int(p.hour), MCP: p.mcp}
+	s := services.Settings{Timezone: tz, RemindHour: hourOf(p.hour), MCP: p.mcp}
 	for _, ch := range p.channels {
 		s.Channels = append(s.Channels, ch.Config())
 	}
@@ -220,3 +224,50 @@ func (p *Page) send(s services.Settings) {
 		})
 	})
 }
+
+// hourValues and hourLabels are the hours reminders may go at: "9" shows
+// as "09:00".
+var hourValues, hourLabels = func() (v, l []string) {
+	for h := range 24 {
+		v = append(v, strconv.Itoa(h))
+		l = append(l, fmt.Sprintf("%02d:00", h))
+	}
+	return v, l
+}()
+
+func hourOf(s string) int {
+	h, _ := strconv.Atoi(s)
+	return h
+}
+
+// zones are the timezone names the system lists, for suggestions as the
+// user types one; none where it lists none, and the field still takes
+// any name.
+var zones = sync.OnceValue(func() []string {
+	var out []string
+	for _, path := range []string{"/usr/share/zoneinfo/zone1970.tab", "/usr/share/zoneinfo/zone.tab"} {
+		f, err := os.Open(path)
+		if err != nil {
+			continue
+		}
+		sc := bufio.NewScanner(f)
+		for sc.Scan() {
+			line := sc.Text()
+			if line == "" || line[0] == '#' {
+				continue
+			}
+			if cols := strings.Split(line, "\t"); len(cols) >= 3 {
+				out = append(out, cols[2])
+			}
+		}
+		f.Close()
+		if len(out) > 0 {
+			break
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	slices.Sort(out)
+	return append(out, "UTC")
+})

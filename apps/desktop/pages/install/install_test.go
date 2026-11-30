@@ -147,6 +147,22 @@ func TestAFailureLeavesTheRestToInstall(t *testing.T) {
 
 // TestScreens renders the page with a server installed, one failed with
 // what to fix and one whose key changed, into $SCREENS when it is set.
+// What to fix shows; the raw error behind it waits under Details.
+func TestRawErrorWaitsUnderDetails(t *testing.T) {
+	g := newRig(t, tokyo)
+	failure := fmt.Errorf("%w (kieran): exit status 1", provisioning.ErrNoSudo)
+	g.b.InstallErr = failure
+	g.open()
+	g.click("Trust and install on 1 server")
+	g.flush()
+	raw := failure.Error()
+	if g.tt.HasText(raw) {
+		t.Fatalf("the raw error %q shows before Details", raw)
+	}
+	g.click("Details")
+	g.want(raw)
+}
+
 func TestScreens(t *testing.T) {
 	dir := os.Getenv("SCREENS")
 	if dir == "" {

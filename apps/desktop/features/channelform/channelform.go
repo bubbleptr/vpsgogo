@@ -5,6 +5,7 @@ package channelform
 
 import (
 	"context"
+	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/kit"
 	"strings"
 
 	"github.com/bubbleptr/vpsgogo/apps/desktop/services"
@@ -20,18 +21,29 @@ var Types = []string{"webhook", "telegram", "ntfy", "smtp"}
 // Titles are the types' names for the user.
 var Titles = map[string]string{"webhook": "Webhook", "telegram": "Telegram", "ntfy": "ntfy", "smtp": "Email (SMTP)"}
 
+// TypeSelect is a drop-down choosing *typ among Types, by their Titles.
+func TypeSelect(c *ui.Context, typ *string) ui.Element {
+	labels := make([]string, len(Types))
+	for i, t := range Types {
+		labels[i] = Titles[t]
+	}
+	return kit.Select(c, typ, Types, labels)
+}
+
 // Channel is one channel being edited.
 type Channel struct {
-	cfg    notify.ChannelConfig
-	port   float64 // smtp
-	to     string  // smtp: comma-separated
-	result string
-	failed bool
+	cfg  notify.ChannelConfig
+	port float64 // smtp
+	to   string  // smtp: comma-separated
+	// advanced shows the private CA, which few endpoints need.
+	advanced bool
+	result   string
+	failed   bool
 }
 
 // Edit starts editing cfg.
 func Edit(cfg notify.ChannelConfig) *Channel {
-	ch := &Channel{cfg: cfg, port: float64(cfg.Port), to: strings.Join(cfg.To, ", ")}
+	ch := &Channel{cfg: cfg, port: float64(cfg.Port), to: strings.Join(cfg.To, ", "), advanced: cfg.CA != ""}
 	if cfg.Type == "smtp" && cfg.Port == 0 {
 		ch.port = 587
 	}
@@ -80,6 +92,14 @@ func (ch *Channel) Fields(c *ui.Context, n string) {
 		secret("SMTP password", &ch.cfg.Password)
 		plain("From address", &ch.cfg.From)
 		plain("To addresses", &ch.to)
+	}
+	if !ch.advanced {
+		ui.Field(c, "", func() {
+			if ui.Button(c, "Advanced").Label("Advanced" + n).AlignSelf(ui.Start).Clicked() {
+				ch.advanced = true
+			}
+		})
+		return
 	}
 	ui.Field(c, "Private CA (PEM)"+n, func() { ui.TextArea(c, &ch.cfg.CA) }).
 		Description("Only for a self-hosted endpoint whose certificate your own CA signed.")

@@ -93,11 +93,13 @@ func amounts(as []renewal.Amount) string {
 func (p *Page) calendar(c *ui.Context, plans []renewal.Subscription, today renewal.Date) {
 	first := time.Date(p.month.Year, p.month.Month, 1, 0, 0, 0, 0, time.UTC)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, first.Format("January 2006")).FontSize(kit.Rem(c, 17)).FontWeight(700).Width(170)
-		if ui.Button(c, "Previous month").Clicked() {
+		ui.Text(c, first.Format("January 2006")).FontSize(kit.Rem(c, 17)).FontWeight(700).Grow(1)
+		// Arrows, named for assistive technology and tests, so they do not
+		// outweigh the month they move.
+		if ui.Button(c, "‹").Label("Previous month").Clicked() {
 			p.month = renewal.DateOf(first.AddDate(0, -1, 0))
 		}
-		if ui.Button(c, "Next month").Clicked() {
+		if ui.Button(c, "›").Label("Next month").Clicked() {
 			p.month = renewal.DateOf(first.AddDate(0, 1, 0))
 		}
 	})
@@ -125,11 +127,12 @@ func (p *Page) calendar(c *ui.Context, plans []renewal.Subscription, today renew
 }
 
 func (p *Page) day(c *ui.Context, day time.Time, subs []renewal.Subscription, today renewal.Date) {
-	box := ui.Column(c).Width(48).Height(40).Radius(8).Padding(4).AlignItems(ui.Center).Justify(ui.Center)
+	box := ui.Column(c).Width(48).Height(44).Radius(8).Padding(4).AlignItems(ui.Center).Justify(ui.Center)
 	d := renewal.DateOf(day)
 	inMonth := day.Month() == p.month.Month
 	t := c.Theme()
 	text := t.Text
+	name := "" // whose plan renews on the day
 	if len(subs) > 0 && inMonth {
 		// A plan that renews in time marks its day in the accent; one due
 		// soon or too late in its status's color.
@@ -150,15 +153,33 @@ func (p *Page) day(c *ui.Context, day time.Time, subs []renewal.Subscription, to
 			names[i] = p.o.Store.Name(s.ServerID)
 		}
 		box.Background(color).Label(fmt.Sprintf("%s: %s expires", day.Format("January 2, 2006"), strings.Join(names, ", ")))
+		// The day says whose plan it is, not only its color: the first
+		// server's name, and how many more.
+		name = names[0]
+		if len(names) > 1 {
+			name += fmt.Sprintf(" +%d", len(names)-1)
+		}
 	}
-	if d == today {
-		box.Border(2, t.Text)
+	isToday := d == today
+	if isToday {
+		// Today is found, not shouted: a light fill where no plan marks it.
+		if name == "" {
+			box.Background(t.SurfaceHover)
+		} else {
+			box.Border(1, t.Text)
+		}
 	}
 	box.Children(func() {
 		if !inMonth {
 			text = t.TextMuted
 		}
-		ui.Text(c, fmt.Sprint(day.Day())).TextColor(text)
+		n := ui.Text(c, fmt.Sprint(day.Day())).TextColor(text)
+		if isToday {
+			n.FontWeight(700)
+		}
+		if name != "" {
+			ui.Text(c, name).FontSize(kit.Rem(c, 11)).TextColor(text).SingleLine().MaxWidth(40)
+		}
 	})
 }
 

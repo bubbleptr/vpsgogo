@@ -9,6 +9,7 @@ import (
 	"runtime"
 
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/kit"
+	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/theme"
 	"github.com/bubbleptr/vpsgogo/packages/core/fleet"
 	"github.com/bubbleptr/vpsgogo/packages/core/provisioning"
 	"github.com/bubbleptr/vpsgogo/packages/core/sshx"
@@ -62,4 +63,19 @@ func Fix(err error, srv fleet.Server) string {
 		return fmt.Sprintf("%s needs password-less sudo to install monitoring: VPSGoGo runs its steps with sudo -n. Allow it on the server, then retry.", srv.User)
 	}
 	return ""
+}
+
+// Failure says why an install on srv failed: what to fix, where Fix knows,
+// with the error it read that from under Details, which *details opens;
+// else the error itself.
+func Failure(c *ui.Context, err error, srv fleet.Server, details *bool) {
+	fix := Fix(err, srv)
+	if fix == "" {
+		ui.Text(c, err.Error()).TextColor(theme.Text(c, theme.Bad)).Wrap()
+		return
+	}
+	ui.Text(c, fix).TextColor(theme.Text(c, theme.Bad)).Wrap()
+	ui.AccordionItem(c, "Details", details, func() {
+		kit.Muted(c, err.Error()).FontSize(kit.Rem(c, 12)).Wrap().Selectable()
+	})
 }

@@ -117,16 +117,16 @@ var scenes = []scene{
 		s.flush()
 		s.reveal("Continue")
 	}},
-	{"welcome-notify", func(s *shot) { s.click("Skip") }},
+	{"welcome-notify", func(s *shot) { s.click("Skip this step") }},
 	{"welcome-server", func(s *shot) {
-		s.click("Skip")
-		s.reveal("Skip")
-		s.click("Skip")
+		s.click("Skip this step")
+		s.reveal("Skip this step")
+		s.click("Skip this step")
 	}},
 	{"welcome-imported", func(s *shot) {
-		s.click("Skip")
-		s.reveal("Skip")
-		s.click("Skip")
+		s.click("Skip this step")
+		s.reveal("Skip this step")
+		s.click("Skip this step")
 	}},
 	{"dashboard-large-text", func(s *shot) {
 		// The desktop's larger text and a pink accent.
@@ -212,7 +212,7 @@ var scenes = []scene{
 		s.click("Connect")
 		s.flush()
 		s.click("Trust this server")
-		s.click("monthly")
+		s.click("Monthly")
 	}},
 	{"wizard-date-open", func(s *shot) {
 		s.click("Add server")

@@ -141,8 +141,8 @@ func TestInvalidChannelIsNotTested(t *testing.T) {
 
 func TestTelegramSecretsStayHidden(t *testing.T) {
 	g := newRig(t, services.Settings{})
-	g.click("webhook")
-	g.click("telegram")
+	g.click("Webhook")
+	g.click("Telegram")
 	g.click("Add channel")
 	g.typeInto("Bot token", botTok)
 	g.typeInto("Chat ID", "42")
@@ -157,8 +157,8 @@ func TestTelegramSecretsStayHidden(t *testing.T) {
 
 func TestSMTPRecipients(t *testing.T) {
 	g := newRig(t, services.Settings{})
-	g.click("webhook")
-	g.click("smtp")
+	g.click("Webhook")
+	g.click("Email (SMTP)")
 	g.click("Add channel")
 	g.typeInto("SMTP host", "smtp.example.com")
 	g.typeInto("From address", "gogo@example.com")
@@ -209,6 +209,10 @@ func TestPrivateCAIsChecked(t *testing.T) {
 	g := newRig(t, services.Settings{})
 	g.click("Add channel")
 	g.typeInto("Webhook URL", hookURL)
+	if g.tt.HasText("Private CA (PEM)") {
+		t.Fatal("the private CA shows before Advanced is opened")
+	}
+	g.click("Advanced")
 	g.typeInto("Private CA (PEM)", "not a certificate")
 	g.click("Save")
 	g.want("ca contains no PEM certificate")
@@ -223,7 +227,7 @@ func TestReopeningMidSaveKeepsTheDraft(t *testing.T) {
 	g.click("Save")
 	g.p.Open() // the user left and came back before the save finished
 	g.tt.Frame()
-	if a, _ := g.tt.AccessByRole(ui.RoleTextField, "Timezone"); a.Value != "Asia/Tokyo" {
+	if a, _ := g.tt.AccessByRole(ui.RoleComboBox, "Timezone"); a.Value != "Asia/Tokyo" {
 		t.Fatalf("the draft was rebuilt mid-save: timezone %q", a.Value)
 	}
 	if a, _ := g.tt.AccessByRole(ui.RoleButton, "Save"); !a.Disabled {
@@ -236,7 +240,7 @@ func TestReopeningMidSaveKeepsTheDraft(t *testing.T) {
 	}
 	g.p.Open()
 	g.tt.Frame()
-	if a, _ := g.tt.AccessByRole(ui.RoleTextField, "Timezone"); a.Value != "Asia/Tokyo" {
+	if a, _ := g.tt.AccessByRole(ui.RoleComboBox, "Timezone"); a.Value != "Asia/Tokyo" {
 		t.Fatalf("after the save, the draft has %q", a.Value)
 	}
 }
@@ -329,4 +333,26 @@ func TestALongSyncWarningLeavesTheFormInReach(t *testing.T) {
 			t.Errorf("%s at %+v in a 480-high window", s, r)
 		}
 	}
+}
+
+// The reminder hour is chosen among the hours of the day.
+func TestRemindHourIsChosenAmongTheHours(t *testing.T) {
+	g := newRig(t, services.Settings{RemindHour: 9})
+	g.click("09:00")
+	g.click("21:00")
+	g.click("Save")
+	g.flush()
+	if h := g.b.SavedSettings().RemindHour; h != 21 {
+		t.Fatalf("saved hour %d", h)
+	}
+}
+
+// Typing a timezone suggests the system's zones.
+func TestTimezoneSuggestsZones(t *testing.T) {
+	if len(zones()) == 0 {
+		t.Skip("this system lists no timezones")
+	}
+	g := newRig(t, services.Settings{})
+	g.typeInto("Timezone", "Asia/Shang")
+	g.want("Asia/Shanghai")
 }
