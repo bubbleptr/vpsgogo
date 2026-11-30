@@ -393,7 +393,7 @@ func TestFailedInstallSaysWhatToFix(t *testing.T) {
 		err  error
 		want string
 	}{
-		{"refused", fmt.Errorf("provisioning: connect as ubuntu: %w", errors.New("ssh: handshake failed: ssh: unable to authenticate, attempted methods [none publickey]")),
+		{"refused", fmt.Errorf("%w as ubuntu: ssh: unable to authenticate", provisioning.ErrLoginRefused),
 			"None of the keys in your ssh-agent logs in as ubuntu@198.51.100.4"},
 		{"no sudo", fmt.Errorf("%w: exit status 1", provisioning.ErrNoSudo),
 			"ubuntu needs password-less sudo"},
@@ -407,6 +407,18 @@ func TestFailedInstallSaysWhatToFix(t *testing.T) {
 			g.flush()
 			g.want(c.want, "Retry install")
 		})
+	}
+	// gogo refused after the user's login worked: no keys of the user's
+	// to load, so the error shows as it is.
+	g := importedRig(t)
+	g.b.InstallErr = errors.New("provisioning: gogo cannot log in with its key: ssh: unable to authenticate")
+	g.click("Install monitoring")
+	g.flush()
+	g.click("Trust and install")
+	g.flush()
+	g.want("gogo cannot log in with its key")
+	if g.tt.HasText("ssh-add") {
+		t.Fatal("tells the user to load a key for a login their keys don't make")
 	}
 }
 

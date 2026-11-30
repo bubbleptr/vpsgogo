@@ -206,7 +206,7 @@ func installFix(err error, srv fleet.Server) string {
 	switch {
 	case errors.Is(err, sshx.ErrAgentEmpty):
 		return "Your ssh-agent holds no keys anymore. Load the key you use for this server with ssh-add, then retry."
-	case sshx.IsAuthError(err):
+	case errors.Is(err, provisioning.ErrLoginRefused):
 		return fmt.Sprintf("None of the keys in your ssh-agent logs in as %s@%s. Load the key you use for this server with ssh-add, then retry.", srv.User, srv.Host)
 	case errors.Is(err, provisioning.ErrNoSudo):
 		return fmt.Sprintf("%s needs password-less sudo to install monitoring: VPSGoGo runs its steps with sudo -n. Allow it on the server, then retry.", srv.User)
