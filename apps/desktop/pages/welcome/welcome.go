@@ -198,21 +198,31 @@ func (p *Page) buttons(c *ui.Context, main string, onMain func(), skip string) {
 func (p *Page) next() { p.step++ }
 
 // save stores s, then calls then. Settings stored without reaching every
-// agent count as saved, as on the settings page.
+// agent count as saved, as on the settings page. A save that failed may
+// have stored part of s (MCP starts before the keychain is written), so
+// the wizard then shows what the backend reads back.
 func (p *Page) save(s services.Settings, then func()) {
 	p.busy, p.err = true, ""
+	b := p.o.Backend
 	p.o.Runner.Go(func(post func(func())) {
-		err := p.o.Backend.SaveSettings(context.Background(), s)
+		ctx := context.Background()
+		err := b.SaveSettings(ctx, s)
+		var unsynced *services.SyncError
+		if err == nil || errors.As(err, &unsynced) {
+			post(func() {
+				p.busy = false
+				p.o.Store.Settings = s
+				then()
+			})
+			return
+		}
+		stored, readErr := b.Settings(ctx)
 		post(func() {
-			p.busy = false
-			var unsynced *services.SyncError
-			if err != nil && !errors.As(err, &unsynced) {
-				p.err = err.Error()
-				p.mcp = p.o.Store.Settings.MCP
-				return
+			p.busy, p.err = false, err.Error()
+			if readErr == nil {
+				p.o.Store.Settings = stored
 			}
-			p.o.Store.Settings = s
-			then()
+			p.mcp = p.o.Store.Settings.MCP
 		})
 	})
 }

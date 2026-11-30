@@ -51,6 +51,10 @@ type Backend struct {
 	// store their change and then return it in a *services.SyncError, as
 	// the live backend does when an agent cannot be reached.
 	SyncErr error
+	// PartialSaveErr, while set, has SaveSettings store the settings and
+	// then fail with it, as the live backend does when MCP started but the
+	// keychain refused the channels.
+	PartialSaveErr error
 	// NotOnboarded shows the first-run wizard, until FinishOnboarding. A
 	// new fake is onboarded, so other tests see the pages.
 	NotOnboarded bool
@@ -395,6 +399,9 @@ func (b *Backend) SaveSettings(ctx context.Context, s services.Settings) error {
 	b.record("SaveSettings", s)
 	s.Channels = slices.Clone(s.Channels)
 	b.settings = s
+	if b.PartialSaveErr != nil {
+		return b.PartialSaveErr
+	}
 	return b.synced()
 }
 

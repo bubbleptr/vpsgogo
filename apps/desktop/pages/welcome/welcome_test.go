@@ -233,3 +233,18 @@ func TestFinishThatFailsStillLetsTheUserIn(t *testing.T) {
 		t.Fatalf("done %v", g.done)
 	}
 }
+
+// SaveSettings is not a transaction: MCP may be on although the save
+// failed. The switch then shows what is stored.
+func TestAFailedSaveShowsWhatWasStored(t *testing.T) {
+	g := newRig(t, services.Settings{RemindHour: 9})
+	g.click("Skip")
+	g.b.PartialSaveErr = errors.New("services: store the channels: keychain locked")
+	g.click(agentsetup.SwitchLabel)
+	g.flush()
+	g.flush() // the settings read back
+	g.want("services: store the channels: keychain locked", agentsetup.Prompt(executable))
+	if a, _ := g.tt.AccessByRole(ui.RoleSwitch, agentsetup.SwitchLabel); !a.Checked || !g.s.Settings.MCP {
+		t.Fatalf("the switch shows %v, the store %v; MCP is on", a.Checked, g.s.Settings.MCP)
+	}
+}
