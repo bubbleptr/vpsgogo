@@ -209,3 +209,21 @@ func TestRefusedLoginNamesWhoseKeys(t *testing.T) {
 		})
 	}
 }
+
+// Root commands find useradd, visudo and the like in /usr/sbin even where
+// sudo keeps the login user's PATH, which on Debian lacks the sbin
+// directories: they set their own.
+func TestRootCommandsSetAPathWithSbin(t *testing.T) {
+	ctx := context.Background()
+	fl, srv := importedFleet(t, "ubuntu", "SHA256:x")
+	s := &existingServer{}
+	p := &Provisioner{Fleet: fl, Dial: s.dial, Agent: install}
+	if err := p.InstallMonitoring(ctx, srv.ID, ssh.Password("unused")); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range s.cmds {
+		if strings.Contains(c, "useradd") && !strings.Contains(c, "/usr/sbin") {
+			t.Fatalf("the user step runs without /usr/sbin on its PATH: %q", c)
+		}
+	}
+}
