@@ -3,6 +3,7 @@
 package kit
 
 import (
+	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/theme"
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 )
@@ -18,6 +19,16 @@ func GlassButton(c *ui.Context, label string) ui.Element {
 		Children(func() {
 			ui.Text(c, label).FontWeight(600).TextColor(t.AccentText).NoWrap()
 		})
+}
+
+// DangerButton is a stock button for an action that deletes or removes:
+// its label in the danger status color (docs/SPEC.md §9.2), so it does not
+// read as one more of the buttons beside it. The label names it, as on a
+// stock button.
+func DangerButton(c *ui.Context, label string) ui.Element {
+	return ui.Button(c, "").Label(label).Children(func() {
+		ui.Text(c, label).TextColor(theme.Text(c, theme.Bad)).NoWrap()
+	})
 }
 
 // Card is a column on the system surface with a hairline border, for a

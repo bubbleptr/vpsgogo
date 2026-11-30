@@ -104,6 +104,34 @@ func TestRequiresHostAndPortInRange(t *testing.T) {
 	}
 }
 
+// A missing host is said at its field, above Connect, not below it.
+func TestHostErrorShowsAtTheField(t *testing.T) {
+	g := newRig(t)
+	g.click("Connect")
+	msg, ok := g.tt.Find("Enter the server's IP address or host name.")
+	connect, _ := g.tt.Find("Connect")
+	if !ok || msg.Y > connect.Y {
+		t.Fatalf("error at %+v, Connect at %+v", msg, connect)
+	}
+}
+
+// A field error replaces what an earlier connect said under Connect.
+func TestFieldErrorClearsAnOldProbeError(t *testing.T) {
+	g := newRig(t)
+	g.b.ProbeErr = errors.New("dial tcp: connection refused")
+	g.typeInto("Host", "203.0.113.7")
+	g.click("Connect")
+	g.flush()
+	g.want("connection refused")
+	g.click("Host")
+	g.tt.Key(ui.Super, ui.KeyA)
+	g.tt.Key(0, ui.KeyBackspace)
+	g.click("Connect")
+	if g.tt.HasText("connection refused") {
+		t.Fatalf("the old error stays: %q", g.tt.Texts())
+	}
+}
+
 func TestProbeErrorShowsAndRetries(t *testing.T) {
 	g := newRig(t)
 	g.b.ProbeErr = errors.New("dial tcp 203.0.113.7:22: connection refused")

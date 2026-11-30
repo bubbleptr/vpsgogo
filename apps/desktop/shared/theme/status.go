@@ -53,11 +53,12 @@ func Text(c *ui.Context, s Status) ui.Color {
 }
 
 // Label is a status label: the words on the status's fill. The words say
-// the status; the color only backs them up.
+// the status; the color only backs them up. Words too long for the width,
+// as an alert naming a deep mount, wrap within it.
 func Label(c *ui.Context, s Status, text string) ui.Element {
 	sw := swatchOf(s, c.Theme().Dark)
-	return ui.Row(c).AlignSelf(ui.Start).Padding(2, 8).Radius(999).Background(sw.Fill).Shrink(0).Children(func() {
-		ui.Text(c, text).FontWeight(600).TextColor(sw.OnFill).NoWrap()
+	return ui.Row(c).AlignSelf(ui.Start).Padding(2, 8).Radius(10).Background(sw.Fill).Shrink(1).MinWidth(0).Children(func() {
+		ui.Text(c, text).FontWeight(600).TextColor(sw.OnFill).Shrink(1).Wrap()
 	})
 }
 
