@@ -27,13 +27,24 @@ type remote struct {
 	log  io.Writer
 }
 
-// exec runs script with root privileges and returns its result, logging the
-// command and its output. The root password never appears in a command.
-func (h *remote) exec(ctx context.Context, script string) (sshx.ExecResult, error) {
-	cmd := "sh -c " + shellQuote(script)
+// rootPath is the PATH root commands run with. sudo may keep the login
+// user's PATH, which on Debian lacks the sbin directories that hold
+// useradd, visudo and sshd.
+const rootPath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+// command is the shell command that runs script as root.
+func (h *remote) command(script string) string {
+	cmd := "sh -c " + shellQuote("PATH="+rootPath+"; export PATH\n"+script)
 	if !h.root {
 		cmd = "sudo -n " + cmd
 	}
+	return cmd
+}
+
+// exec runs script with root privileges and returns its result, logging the
+// command and its output. The root password never appears in a command.
+func (h *remote) exec(ctx context.Context, script string) (sshx.ExecResult, error) {
+	cmd := h.command(script)
 	res, err := h.s.Exec(ctx, cmd)
 	fmt.Fprintf(h.log, "$ %s\n", script)
 	if err != nil {
@@ -47,10 +58,7 @@ func (h *remote) exec(ctx context.Context, script string) (sshx.ExecResult, erro
 // runInput runs script as root with stdin from in, which is never logged:
 // binaries, and files holding tokens.
 func (h *remote) runInput(ctx context.Context, script string, in io.Reader) error {
-	cmd := "sh -c " + shellQuote(script)
-	if !h.root {
-		cmd = "sudo -n " + cmd
-	}
+	cmd := h.command(script)
 	res, err := h.s.ExecInput(ctx, cmd, in)
 	fmt.Fprintf(h.log, "$ %s  (stdin not logged)\n", script)
 	if err != nil {
