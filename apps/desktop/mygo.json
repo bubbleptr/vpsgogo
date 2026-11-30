@@ -11,7 +11,7 @@
   },
   "macos": {
     "notarize": {
-      "keychainProfile": "notary"
+      "keychainProfile": "voily-notary"
     }
   }
 }

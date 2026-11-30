@@ -5,11 +5,13 @@ A release is a macOS disk image and a signed update on GitHub Releases. Installe
 ## Once, on the Mac that releases
 
 - **Developer ID.** `security find-identity -v -p codesigning` lists a "Developer ID Application" identity.
-- **Notarization.** Store the notary service's credentials in the keychain under the profile `notary`, which `mygo.json` names:
+- **Notarization.** `mygo.json` names the notarytool keychain profile `voily-notary`, which belongs to the developer team, not to one app. Check that it works:
 
   ```sh
-  xcrun notarytool store-credentials notary
+  xcrun notarytool history --keychain-profile voily-notary
   ```
+
+  On a Mac without it, create it with `xcrun notarytool store-credentials voily-notary`, or name another working profile in `mygo.json`.
 
 - **The update key.** `go tool mygo keygen` wrote it to `~/Library/Application Support/mygo/update-keys/mygo-update.key`. Back it up in a password manager. Installed apps accept only updates signed with it: losing it strands every installed app on its version, and anyone who has it can ship code to every user. Never commit it, and never print it.
 
