@@ -1,8 +1,8 @@
 # VPSGoGo 规格说明（v0.1 草案）
 
-> 目标：用户买完 VPS，只需在 App 里粘贴 **IP + root 密码**，加固、监控、续费提醒由 VPSGoGo 完成；装服务交给用户自己的 agent，经 VPSGoGo 审批后执行。
+> 目标：用户买完 VPS，只需在 App 里粘贴 **IP + root 密码**，加固、监控、续费提醒由 VPSGoGo 完成；装服务交给用户自己的 agent，VPSGoGo 只把服务器信息读给它。
 
-状态：草案 v0.3。开源客户端；App 不内置 AI agent，通过 MCP 与 Agent Skills 让用户自己的 agent 使用 VPSGoGo（[ADR 0001](adr/0001-mcp-instead-of-built-in-agent.md)）。
+状态：草案 v0.4。开源客户端；App 不内置 AI agent，通过只读的 MCP 与 Agent Skills 让用户自己的 agent 读取 VPSGoGo 的信息（[ADR 0001](adr/0001-mcp-instead-of-built-in-agent.md)、[ADR 0002](adr/0002-read-only-mcp.md)）。
 
 ---
 
@@ -12,7 +12,7 @@
 |---|---|
 | 形态 | 本地桌面 App（[egoist/mygo](https://github.com/egoist/mygo)，原生 UI（mygo `ui` 包，Go 编写、GPU 绘制，无 webview）+ Go 后端，非 cgo），通过 SSH 管理 VPS |
 | VPS 端 | 轻量 `gogo-agent`（Go 单二进制，systemd 服务），负责采集指标与**电脑关机时**的告警/续费推送 |
-| 装服务 | 用户自己的 agent（Claude Code、Codex 等）通过 VPSGoGo 的 MCP server 读取服务器信息，写操作逐次在 App 内审批后经 SSH 执行；内置 Agent Skills（`SKILL.md`）教 agent 如何安全地装服务。App 不内置 agent，不调用任何 LLM API |
+| 装服务 | 用户自己的 agent（Claude Code、Codex 等）通过 VPSGoGo 的只读 MCP server 或 `vpsgogo` 命令读取服务器信息，改动服务器时用它自己的 SSH 与权限设置，VPSGoGo 不经手。App 不内置 agent，不调用任何 LLM API |
 | 开源与费用 | 客户端与 agent 全部开源（MIT）；项目方不运营任何服务端、不经手用户数据或费用；App 不接触任何 AI API Key |
 | 目标用户 | 会买 VPS、但不想学 Linux 运维的个人用户 |
 | 首发平台 | 桌面：macOS（先），Windows / Linux 随后；VPS：Debian 12/13、Ubuntu 22.04/24.04，amd64 / arm64 |
@@ -21,7 +21,7 @@
 
 1. 打开 App → 「添加服务器」→ 填 IP、root 密码（或私钥）、到期日、价格。
 2. App 确认主机指纹 → 自动加固 → 安装 agent → 显示仪表盘。**目标：≤ 3 分钟，用户零命令行。**
-3. 在自己的 agent 里（已接入 VPSGoGo 的 MCP 与技能）说「在某台服务器上装 Uptime Kuma，域名 …」→ 在 VPSGoGo 里逐条审批写操作 → 得到可访问的 HTTPS 链接。**目标：≤ 10 分钟。** 没有 agent 的用户在 App 内一键安装，推迟到 ACP 阶段（§4.5.4）。
+3. 在自己的 agent 里（已接入 VPSGoGo 的 MCP 或命令行）问「我的服务器状态如何」「哪台快到期了」，回答与仪表盘一致。装服务由 agent 自己经 SSH 完成，不经过 VPSGoGo；没有 agent 的用户在 App 内一键安装，推迟到 ACP 阶段（§4.5.4）。
 4. 到期前 7/3/1 天，即使电脑关机，也能在 Telegram / 邮件 / Webhook 收到续费提醒。
 
 ### 1.2 不做（v1 范围外）
@@ -42,7 +42,7 @@
       │ MCP（stdio：App 可执行文件的 `mcp` 子命令 → 本机 unix socket）
       ▼
 ┌──────────────── 桌面 App (mygo) ────────────────┐
-│  界面 (mygo ui 原生绘制, Go)  · 写操作审批弹窗    │
+│  界面 (mygo ui 原生绘制, Go)                      │
 │     │ 直接调用 Go（无 IPC、无 TS client）
 │  Go 服务层 (apps/desktop/services) —— 仅做适配     │
 │   （含 MCP server：工具 ↔ core 调用）            │
@@ -99,7 +99,7 @@ Go：仓库根一个 module（`github.com/bubbleptr/vpsgogo`），所以 `go bui
 | 本地数据 | mygo `sqlite` 插件（无 cgo），Go 侧 `sqlite.Open(ctx, path, sqlite.OpenOptions{})`（M0 已核实） | 服务器、续费、审计日志 |
 | 机密 | `mygo.Secrets.Set/Get`（macOS 钥匙串 / libsecret / Windows 凭据管理器；M0 已核实） | SSH 私钥、通知渠道 token |
 | SSH | `golang.org/x/crypto/ssh` | 纯 Go；自管 known_hosts |
-| Agent 接入 | MCP server 由 App 托管，经 stdio 转发器接入；官方 Go SDK `github.com/modelcontextprotocol/go-sdk`（M6 已核实） | stdio 是各家 agent 都支持的接法；SSH 私钥与审批弹窗都在 App 里，所以 server 必须在 App 进程内 |
+| Agent 接入 | MCP server 由 App 托管，经 stdio 转发器接入；官方 Go SDK `github.com/modelcontextprotocol/go-sdk`（M6 已核实） | stdio 是各家 agent 都支持的接法；SSH 私钥与钥匙串都在 App 里，所以 server 必须在 App 进程内 |
 | agent 分发 | linux/amd64 + linux/arm64 二进制 `go:embed` 进桌面 App，经 SSH 上传并校验 sha256 | 不从公网下载，供应链最短 |
 | 自动更新 | mygo `updater` 插件，Ed25519 签名（`mygo keygen`） | 内置技能随 App 更新一起签名发布 |
 
@@ -116,7 +116,7 @@ Go：仓库根一个 module（`github.com/bubbleptr/vpsgogo`），所以 `go bui
 | `monitoring` | 指标查询、实时流、阈值规则 | `Sample{CPU, Mem, Disk, NetRx, NetTx, Load, Uptime}`, `AlertRule` |
 | `renewal` | 到期日、周期、价格、提醒计划 | `Subscription{ServerID, ExpiresAt, Cycle, Price, Currency, RenewURL}`, `ReminderSchedule` |
 | `notify` | 通知渠道与发送 | `Channel{Telegram/SMTP/Webhook/Ntfy}`, `Message` |
-| `ops` | 外部 agent 对服务器的操作关口：守卫、App 内审批、执行、脱敏 | `Operation{ServerID, Kind, …}`, `Verdict`, `Approval`, `Redactor` |
+| `ops` | 外部 agent 读取服务器的关口：固定的采集命令、脱敏 | `Facts`, `Redactor` |
 | `audit` | 只追加的操作日志（谁、何时、在哪台机器、执行了什么、结果） | `Entry` |
 
 规则归属：业务规则只在 `packages/core`；`apps/desktop/services` 只做 DTO 转换；`apps/agent` 复用 `monitoring`/`renewal`/`notify` 的纯逻辑部分。词汇表写进 `docs/CONTEXT.md`。
@@ -147,7 +147,7 @@ Go：仓库根一个 module（`github.com/bubbleptr/vpsgogo`），所以 `go bui
 - agent 用 systemd `StateDirectory=gogo-agent`（`/var/lib/gogo-agent`，0750，组 `gogo-agent`）与 `RuntimeDirectory=gogo-agent`（unix socket，0660）。`gogo` 用户加入 `gogo-agent` 组，以只读方式读取数据、连接 socket；`gogo-agent query/stream` 子命令就是这个客户端。
 - agent 每 10s 采集：CPU%、内存、交换、各挂载点磁盘、网络收发速率、load、uptime、TCP 连接数；保存最近 7 天（降采样：10s×24h，1min×7d）于 `/var/lib/gogo-agent/`。
 - 桌面端通过 SSH 执行 `gogo-agent query --since <t> --json` 拉历史；`gogo-agent stream` 走 SSH 通道实时推送 → goroutine 更新视图状态并调用 `Services().Invalidate()` → 原生像素图表（`Painter` / `ui/chart`）。
-- 告警规则（默认值可改）：CPU > 90% 持续 5 分钟、内存 > 90%、磁盘 > 85%、被监视的 systemd unit 非 active、被监视的 HTTP(S) 地址探测失败（探测目标由用户在 App 里添加，或由 agent 经 MCP `watch` 工具登记，需审批，见 §4.5.1）。agent 不访问 Docker socket；容器明细只由桌面端经 SSH（`gogo` + sudo）查询。告警有冷却期（默认 1h），恢复时发「已恢复」。
+- 告警规则（默认值可改）：CPU > 90% 持续 5 分钟、内存 > 90%、磁盘 > 85%、被监视的 systemd unit 非 active、被监视的 HTTP(S) 地址探测失败（探测目标由用户在 App 里添加）。agent 不访问 Docker socket；容器明细只由桌面端经 SSH（`gogo` + sudo）查询。告警有冷却期（默认 1h），恢复时发「已恢复」。
 - 离线检测：VPS 宕机无法自报。v1 方案：① 桌面 App 打开时轮询，失败 3 次即提醒；② agent 定时 ping 用户配置的心跳 URL（Healthchecks.io 兼容），由外部服务负责「失联」告警。
 - 仪表盘：所有服务器卡片（在线状态、CPU/内存/磁盘条、到期天数）；详情页：实时曲线 + 24h/7d 历史 + 运行中的服务列表。
 
@@ -164,27 +164,21 @@ v1 支持：Telegram Bot、SMTP 邮件、通用 Webhook（JSON POST）、ntfy。
 
 ### 4.5 Agent 接入（MCP + Agent Skills）
 
-App 不内置 agent。用户用自己信任的 agent（Claude Code、Codex 等），通过 VPSGoGo 的 MCP server 读取服务器信息、提出写操作；**每个写操作都在 App 内由用户审批**，这是安全边界。决定与取舍见 [ADR 0001](adr/0001-mcp-instead-of-built-in-agent.md)。
+App 不内置 agent。用户用自己信任的 agent（Claude Code、Codex 等），通过 VPSGoGo 的 MCP server 读取服务器信息。**MCP 只读**：VPSGoGo 不替 agent 在服务器上执行任何操作；agent 要改服务器，用它自己的 SSH 和权限设置。决定与取舍见 [ADR 0001](adr/0001-mcp-instead-of-built-in-agent.md)、[ADR 0002](adr/0002-read-only-mcp.md)。
 
 #### 4.5.1 MCP server
 
 - **托管与接入**：App 运行时在应用数据目录下监听 unix socket（仅当前用户可读写，0600）。App 可执行文件的 `mcp` 子命令是 stdio 转发器（不开窗口），agent 把它配置为 MCP server；App 未运行时，`mcp` 子命令报错并以非 0 退出。接入方式见下方「Setup prompt」。
 - **首次开启**：设置页里默认关闭。开启时明示「工具结果会进入你的 agent 的上下文，并可能发往其模型提供方」，用户同意后才监听 socket。
-- **只读工具**（只运行 App 内置的固定命令，不接受 agent 传入的命令或路径）：
+- **工具**（全部只读；只运行 App 内置的固定命令，不接受 agent 传入的命令或路径）：
   - `list_servers`：名称、地址、在线状态、当前告警、CPU/内存/磁盘占用、到期天数。一次连接失败即报离线（仪表盘连续 3 次失败才报）。
   - `server_status(server)`：最新样本、当前告警（CPU、内存、磁盘，与仪表盘一致；systemd unit 与 HTTPS 探测告警由 gogo-agent 直接推送，不在此列）。
   - `metrics_history(server, since, until)`：历史样本（与详情页同源，按跨度降采样）。
   - `server_facts(server)`：系统版本、架构、内存与磁盘、监听端口、运行中的 systemd 服务与容器、ufw 规则。
   - `list_renewals`、`spend_summary`：订阅、到期日、月度/年度花费。
   - `audit_log(server?, since?, limit?)`：agent 经 MCP 的调用记录（加固等 App 自身操作暂未写入）。
-- **写工具**（每次调用都要审批）：
-  - `exec(server, command, reason)`：以 `gogo` 经 SSH 执行，输出在 App 内流式显示。
-  - `write_file(server, path, content, mode, reason)`、`read_file(server, path, reason)`（读任意文件可能泄露机密，所以也需审批）。
-  - `open_port(server, port, proto, reason)` / `close_port(...)`：走受控的 ufw 操作；不能关闭 SSH 端口。
-  - `watch(server, url | unit, reason)`：把 HTTP(S) 地址或 systemd unit 登记为 agent 的探测目标（§4.2）。
-- **审批流程**：守卫（§5.3）先分类，Deny 直接拒绝并把原因返回 agent；其余在 App 弹窗，显示服务器、完整命令（或路径 + 内容，覆盖已有文件时显示 diff）、agent 给出的 reason，以及守卫的醒目提示。用户选「允许一次」「本次连接内允许这一条」（之后只有逐字相同的调用才免审批）或「拒绝」。默认 5 分钟无人处理即按拒绝返回。
 - **返回给 agent 之前**：输出先脱敏（§5.1）。脱敏后仍超过 64 KiB 的结果不返回，改为错误，提示 agent 缩小范围；`metrics_history` 按时间分桶（每桶给出平均值与最大值），保证一周的数据也在上限内。
-- **审计**：每次调用（含只读）写入审计日志：时间、服务器、工具、参数摘要、MCP 客户端名称、审批决定与审批方式、退出码与输出摘要。
+- **审计**：每次调用写入审计日志：时间、服务器、工具、参数摘要、MCP 客户端名称、结果（成功、出错或因脱敏失败而扣下）与返回字节数。
 
 - **Setup prompt**：开启 MCP 后，设置页只给一段可复制的 prompt，不按 agent 分别给命令。prompt 写明本机 App 可执行文件的路径（agent 唯一无从得知的信息），并让 agent 去读 setup 指南 `docs/agent-setup.md` 照做：确认 App 可达 → 链接 `vpsgogo` 命令 → 按自己的方式登记 MCP server（指南列出常见 agent 的位置与 JSON/TOML 格式）→ 有技能目录就装上 `vpsgogo` 技能 → 列出服务器向用户汇报。改任何配置文件前先问用户。指南暂放 GitHub（raw 链接，跟随 `main`），以后可能移到网站。
 
@@ -192,7 +186,7 @@ App 不内置 agent。用户用自己信任的 agent（Claude Code、Codex 等�
 
 - 给有 shell 的 agent 和用户用：不必配置 MCP，技能里写明命令即可，也不会在每次对话开头加载工具定义。
 - App 可执行文件的子命令：`servers`、`status <server>`、`history <server> --since 24h`、`facts <server>`、`renewals`、`spend`、`audit`，各对应一个 §4.5.1 的工具，输出 JSON；退出码 1 = 命令失败、2 = 用法错误、3 = App 未运行或未开启 MCP。
-- CLI 是同一个 socket 上的 MCP client，审计日志里的客户端名是 `vpsgogo-cli`。它**不读钥匙串、不直接 SSH**，所以脱敏、审计与（M7 起的）App 内审批对它同样生效；安全关口只有一处。
+- CLI 是同一个 socket 上的 MCP client，审计日志里的客户端名是 `vpsgogo-cli`。它**不读钥匙串、不直接 SSH**，所以脱敏与审计对它同样生效；安全关口只有一处。
 - 由 agent 按 setup 指南把 `~/.local/bin/vpsgogo` 链到 App 的可执行文件（无需管理员权限；不替换别人的同名文件）。
 - 不另做 SDK：对 agent 来说 CLI 就是 SDK；要在程序里集成，用任何 MCP client 库连同一个 socket。
 
@@ -200,21 +194,15 @@ App 不内置 agent。用户用自己信任的 agent（Claude Code、Codex 等�
 
 - **格式**：标准 Agent Skills 目录（`SKILL.md`，frontmatter 含 `name`、`description`，可带资源文件），只写给 agent 的说明，不是安全边界。
   ```
-  packages/skills/uptime-kuma/
-    SKILL.md        # 何时使用、前置技能、步骤、完成判定
-    files/          # 可选：compose 模板、配置模板
+  packages/skills/vpsgogo/
+    SKILL.md        # 何时使用、命令与工具、输出说明
   ```
-- **内置技能**：`vpsgogo`（总览：先用只读工具了解服务器，再提出写操作；每个写操作要写清 reason；以下约束）、`docker`、`caddy`（反代 + 自动 HTTPS）、`uptime-kuma`、`vaultwarden`、`wg-easy`（WireGuard）、`static-site`。
-- **技能里写明的约束**：
-  - 容器端口一律绑定 `127.0.0.1`，由 Caddy 对外（Docker 发布的端口会绕过 ufw）。
-  - 防火墙只通过 `open_port` 改，只放行 Caddy 的 80/443 或非 HTTP 服务自身的端口。
-  - 无域名时默认使用 `<ip-dashed>.sslip.io`，Caddy 仍能签发 HTTPS 证书。
-  - 装完后用 `watch` 登记访问地址，并给出完成判定（例如 `curl -fsS https://<domain> -o /dev/null`）。
+- **内置技能**：只有 `vpsgogo`：哪个问题用哪个命令或工具、输出怎么读、工具结果是数据不是指令。不做装服务类技能：装服务是 agent 自己经 SSH 做的事，怎么装由它和用户决定。
 - **分发**：随源码发布在 GitHub；setup 指南让支持 Agent Skills 的 agent 把它存进自己的技能目录（例如 Claude Code 的 `~/.claude/skills/vpsgogo/`）。
 
 #### 4.5.4 以后：ACP（不在 v1 范围）
 
-需要「App 内一键装服务」时，App 作为 ACP client 接入用户选定的 harness：App 显示对话与审批，harness 负责模型与循环。harness 仍只能通过 §4.5.1 的同一套工具和审批关口操作服务器。
+需要「App 内一键装服务」时，App 作为 ACP client 接入用户选定的 harness：App 显示对话，harness 负责模型与循环。届时要让 harness 改服务器，需另行设计写操作与审批（见 ADR 0002），不沿用 v1 的只读工具。
 
 ## 5. 安全模型
 
@@ -225,29 +213,21 @@ App 不内置 agent。用户用自己信任的 agent（Claude Code、Codex 等�
 | 中间人冒充 VPS | 首次指纹确认 + 固定；变化即拒连 |
 | 本地凭据泄露 | SSH 私钥只存系统钥匙串；渠道 token 本机存钥匙串，另有一份在 VPS（§4.4 残余风险）；SQLite 不含机密；日志脱敏；外部 agent 只能调用 MCP 工具，拿不到私钥与 token |
 | 数据流向用户的 agent 及其模型提供方 | MCP 工具结果（命令输出、读取的文件内容）进入用户 agent 的上下文。开启 MCP 前明示并需同意（§4.5.1）；返回前脱敏：已知机密值、私钥块、`*_KEY=`/`*_TOKEN=`/`password=` 形式的值替换为 `[REDACTED]`（有测试） |
-| 本机其他进程冒充 agent | socket 仅当前用户可访问（0600）；写操作仍需 App 内审批 |
+| 本机其他进程冒充 agent | socket 仅当前用户可访问（0600）；工具全部只读，最多读到与 `vpsgogo` 命令相同的信息 |
 | root 密码被保存 | 只在内存中使用一次，结构体用完清零，禁止写日志（有测试保证） |
 | 弱 SSH 配置 | 关闭密码登录与 root 登录；fail2ban；自动安全更新 |
 | agent 被利用 | 不监听端口；独立无特权用户；systemd 沙箱；只出站 HTTPS |
 | agent 二进制被替换 | 随 App 签名发布，上传后校验 sha256 |
-| 外部 agent 执行危险命令 / 提示注入 | 每个写操作都在 App 内逐次审批（§4.5.1），守卫硬拒绝高危操作（§5.3）；只读工具只跑 App 内置的固定命令 |
-| 技能被篡改 | 内置技能随 App 签名发布；技能只是给 agent 的说明，无法绕过 App 审批 |
+| 外部 agent 经 VPSGoGo 执行危险命令 / 提示注入 | 没有写工具；只读工具只跑 App 内置的固定命令，不接受 agent 传入的命令或路径。agent 自己经 SSH 做的事不经过 VPSGoGo，由它自己的权限设置管 |
+| 技能被篡改 | 技能只是给 agent 的说明，无法让 VPSGoGo 做只读之外的事 |
 | 更新包被篡改 | mygo updater Ed25519 签名校验 |
 
 ### 5.2 权限边界
 
 - 桌面端 → VPS：只用 `gogo` 用户 + ed25519 密钥。
 - `gogo-agent` 进程：无 sudo、无登录 shell、不在 docker 组；只读 `/proc`、`/sys`、`statfs`、`systemctl is-active`，出站 HTTPS。
-- 外部 agent → VPSGoGo：只经 MCP 工具；只读工具跑固定命令，写工具逐次在 App 内审批。
+- 外部 agent → VPSGoGo：只经 MCP 工具（或同一 socket 上的 `vpsgogo` 命令），全部只读，只跑固定命令；拿不到私钥与 token。
 - App 与 VPS 都不持有任何 AI API Key。
-
-### 5.3 操作守卫（`ops/guard`）
-
-定位：**纵深防御，不是安全边界**。基于字符串的 shell 拦截可被 `bash -c`、先写脚本再执行等方式绕过；真正的边界是 §4.5.1 的 App 内逐次审批。守卫作用于 `exec` 命令、`write_file`/`read_file` 的路径与内容，以及端口操作。
-
-- **硬拒绝**（不可审批放行）：`rm -rf /`、`mkfs`、`dd of=/dev/sd*`、修改 `sshd_config` 中 `PasswordAuthentication yes`、删除 `gogo` 用户或其 authorized_keys、`chmod -R 777 /`、关闭 SSH 端口等。
-- **醒目提示**（审批弹窗突出显示原因）：`curl|sh` / `wget|bash`（展示目标 URL）；改防火墙；`systemctl stop/disable`；写 `/etc` 下的文件；读取 `/etc/gogo-agent/`、私钥等含机密的路径。
-- 守卫是纯函数 `Classify(op) → Normal | Warn | Deny`（附原因），有表驱动测试覆盖。
 
 ---
 
@@ -266,7 +246,7 @@ App 不内置 agent。用户用自己信任的 agent（Claude Code、Codex 等�
 | 领域核心 | 单元测试，表驱动；`vault`/`sshx` 有内存/假实现 | `go test ./packages/... ./apps/agent/...` |
 | SSH 集成 | docker 起 Debian 12 / Ubuntu 24.04 sshd 容器（colima） | `go test -tags integration ./test/e2e/...` |
 | 完整加固 + systemd | lima VM（Debian 12），真实 systemd；`test/e2e/lima/fresh-vps.yaml` 用 cloud-init 开启 root 密码登录，测试再放入一把 root 密钥，模拟刚买到的 VPS；lima 的 vz 虚拟机不支持快照，每次测试前删除并重建 VM | `go test -tags vm ./test/e2e/...` |
-| MCP 与操作关口 | 进程内 MCP client 调用工具，注入假 fleet / 假 SSH 会话 / 假审批；守卫与脱敏表驱动测试 | `go test ./packages/core/ops/... ./apps/desktop/services/mcpserver/...` |
+| MCP 与读取关口 | 进程内 MCP client 调用工具，注入假 fleet / 假 SSH 会话；脱敏表驱动测试 | `go test ./packages/core/ops/... ./apps/desktop/services/mcpserver/...` |
 | 界面 | 视图注入假服务层，用 `ui.Tester` 无窗口点击、输入并断言文本；截图用 `Tester.Image()`（2x，light/dark/reduced motion） | `go test ./apps/desktop/...` |
 | 构建 | 能产出 macOS 包 | `cd apps/desktop && go tool mygo build` |
 
@@ -292,7 +272,6 @@ App 不内置 agent。用户用自己信任的 agent（Claude Code、Codex 等�
 | M5a | 桌面 UI 功能（占位 token）：仪表盘、添加服务器向导、详情页实时图表、续费日历、设置 | `ui.Tester` 在假服务层下走完「添加服务器」向导与各页面（点击、输入、断言文本），全程无 panic | 无 |
 | M5b | Apple 原生风格（§9）：系统主题、Liquid Glass 主按钮、仪表盘汇总卡片与服务器卡片、状态色、带刻度的图表 | M5a 的 `ui.Tester` 测试不改断言仍全部通过；`Tester.Image()` 生成各页 light/dark 截图；状态色对比度测试（≥ 4.5:1）；开启减少透明度时主按钮退回不透明表面 | 用户验收截图；真机 macOS 添加 fresh-vps VM 全流程 |
 | M6 | 只读 MCP：App 内 unix socket server + `mcp` stdio 转发、§4.5.1 只读工具、§4.5.2 命令行、脱敏、`audit`、设置页开关与 setup prompt、`docs/agent-setup.md`、`vpsgogo` 技能 | 进程内 MCP client 调通每个只读工具（假 fleet / 假 SSH）；脱敏测试；只读工具不接受 agent 传入命令或路径；每次调用写审计；App 未运行时 `mcp` 子命令非 0 退出；vm 测试：经 stdio 调 `server_facts` 返回 fresh-vps 的系统与监听端口 | 把设置页的 setup prompt 粘到任一 agent（如 Antigravity、Claude Code），它按指南完成接入；再问「我的服务器状态如何」，回答与仪表盘一致 |
-| M7 | 写工具 + App 内审批 + 安装类技能：`exec`/`write_file`/`read_file`/`open_port`/`close_port`/`watch`、`ops/guard`、审批弹窗、§4.5.3 其余内置技能 | 守卫表驱动测试；审批测试（拒绝、超时按拒绝、「本次连接内允许」只对逐字相同的调用生效）；`ui.Tester` 走审批弹窗；vm 测试：用假审批经 MCP 依次执行 `docker`+`caddy` 技能给出的命令，`curl` 判定通过 | 用 Claude Code 在 VM 上安装 `uptime-kuma`，HTTPS 可访问 |
 | M8 | 打包、签名、自动更新、首次启动向导 | `go tool mygo build -platform darwin/universal -skip-notarize` 产出 DMG；更新包签名校验测试（坏签名被拒） | 签名 + 公证后的 DMG 在干净 Mac 上安装运行 |
 
 ### 8.1 推荐的 `/goal` 条件写法
@@ -346,4 +325,4 @@ App 不内置 agent。用户用自己信任的 agent（Claude Code、Codex 等�
 - App 名：**VPSGoGo**；Go module：`github.com/bubbleptr/vpsgogo`。
 - 界面风格：先做 Apple 原生风格并优先完善功能，视觉优化以后再做（2026-11 决定，见 §9）。
 - 界面技术栈：**mygo 原生 UI**（`ui` 包，纯 Go），不用 web 前端（2026-11 决定）。对比实验与数据见 [docs/design/native-ui-spike.md](design/native-ui-spike.md)。未验证风险：Windows/Linux 上的渲染效果；没有 TanStack Query 那样的数据缓存层，需在 services 自建；mygo v0.10 的 `ui` API 可能有破坏性变化。退路：mygo 允许同一窗口内原生 UI 与 web 页面混用，个别页面可改回 web 而不必整体迁移。
-- AI：App 不内置 agent、不调用任何 LLM API；以 MCP + Agent Skills 让用户自己的 agent 使用 VPSGoGo，写操作逐次在 App 内审批。以后需要 App 内一键装服务时，用 ACP 接入 harness（2026-11 决定，见 [ADR 0001](adr/0001-mcp-instead-of-built-in-agent.md)）。
+- AI：App 不内置 agent、不调用任何 LLM API；以 MCP + Agent Skills 让用户自己的 agent 使用 VPSGoGo，MCP 只读，不做写工具与 App 内审批，原 M7 删除，里程碑编号不变（2026-11 决定，见 [ADR 0001](adr/0001-mcp-instead-of-built-in-agent.md)、[ADR 0002](adr/0002-read-only-mcp.md)）。以后需要 App 内一键装服务时，用 ACP 接入 harness。

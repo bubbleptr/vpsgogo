@@ -1,6 +1,6 @@
 # 0001. 用 MCP + Agent Skills 接入用户的 agent，不内置 agent
 
-- 状态：已接受
+- 状态：已接受；写工具、App 内审批与守卫已由 [ADR 0002](0002-read-only-mcp.md) 取消
 - 日期：2026-11-29
 - 取代：SPEC v0.2 §4.5「AI 技能」（App 内用 Anthropic API 跑 Tool Runner 循环）
 
@@ -36,4 +36,4 @@ SPEC v0.2 计划在 App 里内置 agent：用户填自己的 Anthropic API Key�
   - 工具结果会进入用户 agent 的上下文，并可能发往它的模型提供方。开启 MCP 前要明示，返回结果前先脱敏。
 - **里程碑**：
   - M6 改为只读 MCP。
-  - M7 改为写工具、App 内审批和装服务类技能。
+  - M7 改为写工具、App 内审批和装服务类技能。（已由 ADR 0002 删除）

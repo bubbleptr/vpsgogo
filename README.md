@@ -8,11 +8,11 @@ Status: early development; most of what follows is the design, not yet built. Se
 
 - **Desktop app** ([mygo](https://github.com/egoist/mygo), native UI in Go) talks to your servers over SSH. Keys and tokens stay in your system keychain.
 - **gogo-agent** runs on each VPS. It opens no ports; it collects metrics and sends alerts and renewal reminders (Telegram, email, webhook, ntfy) even when your computer is off.
-- **MCP server and Agent Skills** will let the agent you already use (Claude Code, Codex, …) read your servers' status and install services such as Docker, Caddy and Uptime Kuma. Every command it wants to run pops up in VPSGoGo for your approval, and every call is logged.
+- **MCP server, `vpsgogo` command and Agent Skill** let the agent you already use (Claude Code, Codex, Antigravity, …) read your servers: status, metrics, what runs on them, renewals and costs. It is read-only: VPSGoGo never runs commands for an agent, and every call is logged.
 
 ## No built-in AI
 
-VPSGoGo has no AI of its own and never asks for an API key. Your agent brings its own model and key; VPSGoGo only exposes tools to it. Output is redacted before it reaches your agent (docs/SPEC.md §5.1). Why: [ADR 0001](docs/adr/0001-mcp-instead-of-built-in-agent.md).
+VPSGoGo has no AI of its own and never asks for an API key. Your agent brings its own model and key; VPSGoGo only exposes tools to it. Output is redacted before it reaches your agent (docs/SPEC.md §5.1). Why: [ADR 0001](docs/adr/0001-mcp-instead-of-built-in-agent.md), [ADR 0002](docs/adr/0002-read-only-mcp.md).
 
 ## Development
 

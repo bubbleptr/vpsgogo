@@ -1,6 +1,6 @@
-// Package ops is the gate between an outside agent and the servers: what it
-// may read, redaction of what it gets back, and (later) the checks and
-// approvals in front of every change. See docs/SPEC.md §4.5.1 and §5.3.
+// Package ops is the gate between an outside agent and the servers: the
+// fixed commands it may have run, and redaction of what it gets back. It is
+// read-only (docs/adr/0002-read-only-mcp.md). See docs/SPEC.md §4.5.1.
 package ops
 
 import (
