@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -65,6 +66,19 @@ type auditArgs struct {
 	Limit  int    `json:"limit,omitempty" jsonschema:"how many entries, newest first; default 100, at most 1000"`
 }
 
+type addArgs struct {
+	Name     string `json:"name,omitempty" jsonschema:"what to call the server; default its address. Must differ from other servers' names and addresses"`
+	Host     string `json:"host" jsonschema:"the server's IP address or host name"`
+	Port     int    `json:"port,omitempty" jsonschema:"its SSH port; default 22"`
+	User     string `json:"user,omitempty" jsonschema:"who the user logs in as over SSH: root, or a user with password-less sudo; default root. Installing monitoring later logs in as this user"`
+	Provider string `json:"provider,omitempty" jsonschema:"who the server is rented from, such as Vultr"`
+	Expires  string `json:"expires,omitempty" jsonschema:"when the current period ends, as YYYY-MM-DD; with cycle, this adds a renewal plan"`
+	Cycle    string `json:"cycle,omitempty" jsonschema:"how often it renews: monthly, quarterly, yearly or once; needed with expires"`
+	Price    string `json:"price,omitempty" jsonschema:"what one period costs, a decimal such as 5.99"`
+	Currency string `json:"currency,omitempty" jsonschema:"the price's ISO 4217 code, such as USD"`
+	RenewURL string `json:"renew_url,omitempty" jsonschema:"the https page where the user renews it"`
+}
+
 func readOnly(title string) *mcp.ToolAnnotations {
 	no := false
 	return &mcp.ToolAnnotations{Title: title, ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &no}
@@ -106,6 +120,48 @@ func (t *tools) register(s *mcp.Server) {
 		Description: "VPSGoGo's log of the tool calls agents made, newest first.",
 		Annotations: readOnly("Audit log"),
 	}, handler(t.auditLog))
+	no := false
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "add_server",
+		Description: "Registers an existing server in VPSGoGo, with its renewal plan if known. It only stores a record: it does not connect to the server and takes no password or key. Confirm each server with the user first. The server shows as not provisioned until the user installs monitoring in the VPSGoGo app.",
+		Annotations: &mcp.ToolAnnotations{Title: "Add server", DestructiveHint: &no, OpenWorldHint: &no},
+	}, handler(t.addServer))
+}
+
+func (t *tools) addServer(ctx context.Context, a addArgs) (any, error) {
+	var plan *renewal.Subscription
+	if a.Expires != "" || a.Cycle != "" || a.Price != "" || a.Currency != "" || a.RenewURL != "" {
+		if a.Expires == "" || a.Cycle == "" {
+			return nil, errors.New("a renewal plan needs both expires (YYYY-MM-DD) and cycle (monthly, quarterly, yearly or once); leave all plan fields out to add the server without one")
+		}
+		exp, err := renewal.ParseDate(a.Expires)
+		if err != nil {
+			return nil, fmt.Errorf("expires %q is not a date such as 2027-01-31", a.Expires)
+		}
+		plan = &renewal.Subscription{ServerID: "new", ExpiresAt: exp, Cycle: renewal.Cycle(a.Cycle),
+			Price: a.Price, Currency: a.Currency, RenewURL: a.RenewURL}
+		if err := plan.Validate(); err != nil {
+			return nil, err
+		}
+	}
+	s, err := t.o.Source.Register(ctx, fleet.Registration{
+		NewServer: fleet.NewServer{Name: a.Name, Host: a.Host, Port: a.Port, Provider: a.Provider},
+		User:      a.User,
+	}, plan)
+	if err != nil {
+		return nil, err
+	}
+	return struct {
+		ID       string `json:"id"`
+		Name     string `json:"name"`
+		Host     string `json:"host"`
+		Port     int    `json:"port"`
+		User     string `json:"user"`
+		Status   string `json:"status"`
+		Imported bool   `json:"imported"`
+		Next     string `json:"next"`
+	}{s.ID, s.Name, s.Host, s.Port, s.User, NotProvisioned, true,
+		"Renewal reminders and costs work now. For metrics, the user opens the server in VPSGoGo and installs monitoring there; agents cannot."}, nil
 }
 
 // handler turns f's value into JSON text; guard redacts and bounds it.
@@ -155,6 +211,7 @@ type serverSummary struct {
 	Name       string   `json:"name"`
 	Host       string   `json:"host"`
 	Status     string   `json:"status"`
+	Imported   bool     `json:"imported,omitempty"` // registered by an agent; VPSGoGo never hardens it
 	Error      string   `json:"error,omitempty"`
 	Alerts     []string `json:"alerts"`
 	CPU        *float64 `json:"cpuPercent,omitempty"`
@@ -178,7 +235,7 @@ func (t *tools) listServers(ctx context.Context, _ noArgs) (any, error) {
 	out := make([]serverSummary, len(servers))
 	var wg sync.WaitGroup
 	for i, s := range servers {
-		out[i] = serverSummary{ID: s.ID, Name: s.Name, Host: s.Host}
+		out[i] = serverSummary{ID: s.ID, Name: s.Name, Host: s.Host, Imported: s.Imported}
 		if j := slices.IndexFunc(plans, func(p renewal.Subscription) bool { return p.ServerID == s.ID }); j >= 0 {
 			p := plans[j]
 			left := p.DaysLeft(today)

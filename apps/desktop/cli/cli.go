@@ -48,6 +48,9 @@ var commands = []command{
 	{name: "spend", tool: "spend_summary", summary: "What the plans cost this month and this year"},
 	{name: "audit", tool: "audit_log", summary: "Calls agents made through VPSGoGo, newest first",
 		flags: []string{"server", "since"}, intFlags: []string{"limit"}},
+	{name: "add", tool: "add_server", summary: "Register an existing server, with its renewal plan if known; nothing is sent to it",
+		flags:    []string{"host", "name", "user", "provider", "expires", "cycle", "price", "currency", "renew-url"},
+		required: []string{"host"}, intFlags: []string{"port"}},
 }
 
 // IsCommand reports whether the app's executable should run name as a
@@ -158,7 +161,7 @@ func (c *command) parse(args []string) (map[string]any, error) {
 	}
 	for f, v := range vals {
 		if *v != "" {
-			out[f] = *v
+			out[strings.ReplaceAll(f, "-", "_")] = *v // --renew-url is renew_url
 		}
 	}
 	for _, f := range c.required {
@@ -203,7 +206,7 @@ func contains(s []string, v string) bool {
 }
 
 func usage(w io.Writer) {
-	fmt.Fprintln(w, "vpsgogo reads your servers from the running VPSGoGo app; it changes nothing.")
+	fmt.Fprintln(w, "vpsgogo reads your servers from the running VPSGoGo app, and add registers one there. No command changes a server.")
 	fmt.Fprintln(w, "A server is its name, ID or address. Times are RFC 3339 or a duration back from now, such as 24h.")
 	fmt.Fprintln(w)
 	for _, c := range commands {

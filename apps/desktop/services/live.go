@@ -62,6 +62,8 @@ type Live struct {
 	dial        func(ctx context.Context, srv fleet.Server, user string, auth ssh.AuthMethod) (provisioning.Session, error)
 	// systemZone names the computer's time zone; tests replace it.
 	systemZone func() string
+	// onChange is told when the user's agent changed the fleet.
+	onChange func()
 
 	mu    sync.Mutex // settings.json
 	locks serverLocks

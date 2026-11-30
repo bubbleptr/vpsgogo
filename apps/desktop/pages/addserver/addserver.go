@@ -260,7 +260,13 @@ func (p *Page) startSetup() {
 			fail(err)
 			return
 		}
-		post(mine(func() { p.busy, p.done, p.password = false, true, "" }))
+		// Provision switched the login user to gogo.
+		done := *srv
+		done.User = fleet.OpsUser
+		post(func() {
+			p.o.Store.PutServer(done)
+			mine(func() { p.busy, p.done, p.password, p.server = false, true, "", &done })()
+		})
 	})
 }
 

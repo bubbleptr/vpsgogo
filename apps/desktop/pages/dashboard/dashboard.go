@@ -141,6 +141,9 @@ func (p *Page) poll(c *ui.Context, servers []fleet.Server) {
 	now := c.Now()
 	var soonest time.Time
 	for _, s := range servers {
+		if s.User != fleet.OpsUser {
+			continue // no gogo-agent to ask
+		}
 		st := p.status[s.ID]
 		if st == nil {
 			st = &status{}
@@ -234,9 +237,16 @@ func (p *Page) statusOf(id string) *status {
 // summary is the row of cards over the fleet: servers up and down, alerts
 // firing, plans that renew within seven days, and this month's spend.
 func (p *Page) summary(c *ui.Context, servers []fleet.Server) {
-	var online, offline int
+	var online, offline, unset int
 	var firing, due []string
 	for _, s := range servers {
+		if sub, ok := p.o.Store.Plan(s.ID); ok && sub.Urgency(p.o.Today()) == renewal.Soon {
+			due = append(due, s.Name)
+		}
+		if s.User != fleet.OpsUser {
+			unset++
+			continue
+		}
 		st := p.statusOf(s.ID)
 		_, label := st.state()
 		switch label {
@@ -248,9 +258,6 @@ func (p *Page) summary(c *ui.Context, servers []fleet.Server) {
 		if st.firing() {
 			firing = append(firing, s.Name)
 		}
-		if sub, ok := p.o.Store.Plan(s.ID); ok && sub.Urgency(p.o.Today()) == renewal.Soon {
-			due = append(due, s.Name)
-		}
 	}
 	var counts []string
 	if online > 0 {
@@ -259,8 +266,11 @@ func (p *Page) summary(c *ui.Context, servers []fleet.Server) {
 	if offline > 0 {
 		counts = append(counts, fmt.Sprintf("%d offline", offline))
 	}
-	if len(counts) == 0 {
-		counts = append(counts, "Checking…")
+	if unset > 0 {
+		counts = append(counts, fmt.Sprintf("%d not set up", unset))
+	}
+	if online+offline == 0 && unset < len(servers) {
+		counts = append([]string{"Checking…"}, counts...)
 	}
 	from, to := plan.Month(p.o.Today())
 	spend := plan.Amounts(renewal.Spend(p.o.Store.Plans, from, to))
@@ -308,19 +318,28 @@ func stat(c *ui.Context, caption, value, detail string, s theme.Status, attentio
 
 func (p *Page) card(c *ui.Context, s fleet.Server) {
 	st := p.statusOf(s.ID)
+	monitored := s.User == fleet.OpsUser
 	kit.Card(c).Width(kit.Rem(c, 280)).Grow(1).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, s.Name).FontSize(kit.Rem(c, 15)).FontWeight(700).Grow(1).Shrink(1)
-			if st.firing() {
+			switch {
+			case !monitored:
+				theme.Label(c, theme.Idle, "Not set up")
+			case st.firing():
 				theme.Label(c, theme.Bad, "Alert firing")
 			}
-			color, label := st.state()
-			theme.Label(c, color, label)
+			if monitored {
+				color, label := st.state()
+				theme.Label(c, color, label)
+			}
 		})
 		kit.Muted(c, fmt.Sprintf("%s:%d", s.Host, s.Port))
-		if st.latest == nil {
+		switch {
+		case !monitored:
+			kit.Muted(c, "Monitoring is not set up")
+		case st.latest == nil:
 			kit.Muted(c, "No samples yet")
-		} else {
+		default:
 			figures(c, *st.latest)
 		}
 		ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {

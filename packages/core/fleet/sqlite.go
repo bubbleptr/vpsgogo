@@ -24,6 +24,9 @@ const schema = `CREATE TABLE IF NOT EXISTS servers (
 	created_at  INTEGER NOT NULL
 )`
 
+// imported came with M6b; a database from before has no such column.
+const addImported = `ALTER TABLE servers ADD COLUMN imported INTEGER NOT NULL DEFAULT 0`
+
 // OpenSQLite opens (and creates if needed) the fleet database at path.
 func OpenSQLite(ctx context.Context, path string) (*SQLite, error) {
 	db, err := sqlite.Open(ctx, path, sqlite.OpenOptions{})
@@ -34,6 +37,14 @@ func OpenSQLite(ctx context.Context, path string) (*SQLite, error) {
 		db.Close()
 		return nil, fmt.Errorf("fleet: migrate: %w", err)
 	}
+	cols, err := db.Query(ctx, `SELECT 1 FROM pragma_table_info('servers') WHERE name = 'imported'`)
+	if err == nil && len(cols.Values) == 0 {
+		_, err = db.Execute(ctx, addImported)
+	}
+	if err != nil {
+		db.Close()
+		return nil, fmt.Errorf("fleet: migrate: %w", err)
+	}
 	return &SQLite{db: db}, nil
 }
 
@@ -41,12 +52,12 @@ func (r *SQLite) Close() error { return r.db.Close() }
 
 func (r *SQLite) Insert(ctx context.Context, s Server) error {
 	_, err := r.db.Execute(ctx,
-		`INSERT INTO servers (id, name, host, port, user, host_key_fp, provider, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		s.ID, s.Name, s.Host, s.Port, s.User, s.HostKeyFP, s.Provider, s.CreatedAt.UnixMilli())
+		`INSERT INTO servers (`+columns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		s.ID, s.Name, s.Host, s.Port, s.User, s.HostKeyFP, s.Provider, s.CreatedAt.UnixMilli(), s.Imported)
 	return err
 }
 
-const columns = `id, name, host, port, user, host_key_fp, provider, created_at`
+const columns = `id, name, host, port, user, host_key_fp, provider, created_at, imported`
 
 func (r *SQLite) Get(ctx context.Context, id string) (Server, error) {
 	rows, err := r.db.Query(ctx, `SELECT `+columns+` FROM servers WHERE id = ?`, id)
@@ -92,7 +103,7 @@ func (r *SQLite) UpdateUser(ctx context.Context, id, user string) error {
 }
 
 func scan(v []any) (Server, error) {
-	if len(v) != 8 {
+	if len(v) != 9 {
 		return Server{}, fmt.Errorf("fleet: row has %d columns", len(v))
 	}
 	str := func(i int) string { s, _ := v[i].(string); return s }
@@ -106,5 +117,6 @@ func scan(v []any) (Server, error) {
 		HostKeyFP: str(5),
 		Provider:  str(6),
 		CreatedAt: time.UnixMilli(num(7)).UTC(),
+		Imported:  num(8) != 0,
 	}, nil
 }

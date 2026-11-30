@@ -46,9 +46,6 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		if err := backend.StartMCP(); err != nil {
-			log.Printf("MCP server: %v", err)
-		}
 		// Results of background work wait for the window, then apply on its
 		// thread.
 		runner := &async.Live{}
@@ -57,6 +54,10 @@ func main() {
 			Runner:  runner,
 			Info:    services.System{Version: version}.Info(),
 		})
+		backend.OnChange(shell.Refresh) // a server the user's agent registered
+		if err := backend.StartMCP(); err != nil {
+			log.Printf("MCP server: %v", err)
+		}
 		win := mygo.NewWindow(mygo.WindowOptions{
 			Title:           "VPSGoGo",
 			Width:           1200,

@@ -276,3 +276,50 @@ func TestSettingsOpenedWhileLoadingShowLoadedValues(t *testing.T) {
 		t.Fatalf("Save wrote %+v", s)
 	}
 }
+
+func TestRefreshShowsAServerTheAgentAdded(t *testing.T) {
+	w := &walk{t: t, b: fake.New(), r: &async.Manual{}}
+	a := New(Options{Backend: w.b, Runner: w.r, Now: func() time.Time { return now }})
+	w.tt = ui.NewTester(a.View, 1280, 1000)
+	w.flush()
+	w.b.Seed(fleet.Server{ID: "srv-9", Name: "osaka", Host: "198.51.100.4", Port: 22, User: "root", Imported: true})
+	w.b.SeedPlan(renewal.Subscription{ServerID: "srv-9", ExpiresAt: renewal.Date{Year: 2027, Month: 1, Day: 31}, Cycle: renewal.Yearly})
+	a.Refresh()
+	w.flush()
+	for _, s := range []string{"osaka", "Not set up", "61 days left"} {
+		if !w.tt.HasText(s) {
+			t.Fatalf("no %q among %q", s, w.tt.Texts())
+		}
+	}
+}
+
+// heldRunner runs tasks at once but holds their results until applied.
+type heldRunner struct{ held []func() }
+
+func (h *heldRunner) Go(task func(post func(func()))) {
+	task(func(apply func()) { h.held = append(h.held, apply) })
+}
+
+func TestRefreshDuringTheFirstLoadIsNotLost(t *testing.T) {
+	b := fake.New()
+	r := &heldRunner{}
+	a := New(Options{Backend: b, Runner: r, Now: func() time.Time { return now }})
+	loaded := r.held // the first load read an empty fleet
+	r.held = nil
+	b.Seed(fleet.Server{ID: "srv-9", Name: "osaka", Host: "198.51.100.4", Port: 22, User: "root", Imported: true})
+	a.Refresh()
+	refreshed := r.held
+	r.held = nil
+	// The refresh lands before the load does.
+	for _, f := range append(refreshed, loaded...) {
+		f()
+	}
+	for len(r.held) > 0 {
+		f := r.held[0]
+		r.held = r.held[1:]
+		f()
+	}
+	if _, ok := a.store.Server("srv-9"); !ok {
+		t.Fatalf("the server the agent added is missing: %+v", a.store.Servers)
+	}
+}

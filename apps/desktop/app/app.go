@@ -44,6 +44,9 @@ type App struct {
 	route   route
 	loading bool
 	loadErr string
+	// stale is set by a refresh that came before the first load landed;
+	// the load may hold an older fleet, so it refreshes again.
+	stale bool
 
 	dashboard *dashboard.Page
 	add       *addserver.Page
@@ -112,9 +115,37 @@ func (a *App) load() {
 		post(func() {
 			a.loading = false
 			a.store = store.Store{Loaded: true, Servers: servers, Plans: plans, Settings: s}
+			if a.stale {
+				a.stale = false
+				a.Refresh()
+			}
 			if a.route == routeSettings {
 				a.settings.Open() // its draft was taken from nothing
 			}
+		})
+	})
+}
+
+// Refresh reloads the fleet and its plans, as after the user's agent
+// registered a server. It may be called from any goroutine.
+func (a *App) Refresh() {
+	b := a.o.Backend
+	a.o.Runner.Go(func(post func(func())) {
+		ctx := context.Background()
+		servers, err := b.Servers(ctx)
+		if err != nil {
+			return // the next refresh or restart catches up
+		}
+		plans, err := b.Plans(ctx)
+		if err != nil {
+			return
+		}
+		post(func() {
+			if !a.store.Loaded {
+				a.stale = true
+				return
+			}
+			a.store.Servers, a.store.Plans = servers, plans
 		})
 	})
 }

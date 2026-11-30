@@ -66,7 +66,7 @@ func (g *rig) want(texts ...string) {
 	}
 }
 
-var web = fleet.Server{ID: "srv-1", Name: "web-1", Host: "203.0.113.7", Port: 22}
+var web = fleet.Server{ID: "srv-1", Name: "web-1", Host: "203.0.113.7", Port: 22, User: fleet.OpsUser}
 
 func TestEmptyFleetOffersToAddAServer(t *testing.T) {
 	g := newRig(t)
@@ -190,4 +190,20 @@ func TestPollHasItsOwnDeadline(t *testing.T) {
 		return
 	}
 	t.Fatal("no poll")
+}
+
+// imported was registered by the user's agent and has no monitoring yet.
+var imported = fleet.Server{ID: "srv-9", Name: "osaka", Host: "198.51.100.4", Port: 22, User: "root", Imported: true}
+
+func TestServerWithoutMonitoringIsNotPolled(t *testing.T) {
+	g := newRig(t, web, imported)
+	g.flush()
+	g.tt.Advance(PollEvery)
+	g.flush()
+	for _, c := range g.b.Calls() {
+		if c.Method == "History" && c.Args[0] == imported.ID {
+			t.Fatal("polled a server that has no gogo-agent")
+		}
+	}
+	g.want("osaka", "Not set up", "Monitoring is not set up", "1 online · 1 not set up")
 }

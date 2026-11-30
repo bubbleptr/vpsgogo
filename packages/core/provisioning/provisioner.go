@@ -21,7 +21,7 @@ import (
 )
 
 // OpsUser is the user VPSGoGo logs in as once a server is provisioned.
-const OpsUser = "gogo"
+const OpsUser = fleet.OpsUser
 
 // StepResult reports one finished step.
 type StepResult struct {
@@ -89,6 +89,9 @@ func (p *Provisioner) Run(ctx context.Context, id, rootPassword string) error {
 	srv, err := p.Fleet.Get(ctx, id)
 	if err != nil {
 		return err
+	}
+	if srv.Imported {
+		return fmt.Errorf("provisioning: %s was imported; VPSGoGo does not harden imported servers", srv.Name)
 	}
 
 	// Connect: as root with the password on the first run, as gogo after.

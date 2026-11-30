@@ -237,7 +237,7 @@ func (p *Page) mcpView(c *ui.Context) {
 	kit.Card(c).Children(func() {
 		ui.Form(c, func() {
 			ui.Field(c, "Let my agent use VPSGoGo", func() { ui.Switch(c, &p.mcp) }).
-				Description("Your agent sees what its tools return, such as server status and command output, and may send it to its model provider. VPSGoGo removes secrets first.")
+				Description("Your agent sees what its tools return, such as server status and command output, and may send it to its model provider. VPSGoGo removes secrets first. It can also add servers to VPSGoGo, but never changes a server.")
 		})
 		if !p.mcp {
 			return

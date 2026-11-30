@@ -21,7 +21,16 @@ import (
 
 var now = time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
 
-type source struct{ since time.Time }
+type source struct {
+	since      time.Time
+	registered []fleet.Registration
+	plans      []*renewal.Subscription
+}
+
+func (s *source) Register(_ context.Context, r fleet.Registration, plan *renewal.Subscription) (fleet.Server, error) {
+	s.registered, s.plans = append(s.registered, r), append(s.plans, plan)
+	return fleet.Server{ID: "n1", Name: r.Name, Host: r.Host, Port: 22, User: "root", Imported: true}, nil
+}
 
 func (s *source) Servers(context.Context) ([]fleet.Server, error) {
 	return []fleet.Server{{ID: "s1", Name: "tokyo", Host: "203.0.113.1", User: provisioning.OpsUser}}, nil
@@ -99,6 +108,26 @@ func TestFlagsBeforeOrAfterTheServer(t *testing.T) {
 	}
 }
 
+func TestAddRegistersAServer(t *testing.T) {
+	r := newRig(t)
+	code, out, errOut := r.run("add", "--host", "198.51.100.4", "--name", "osaka", "--port", "2222", "--user", "ubuntu",
+		"--provider", "Vultr", "--expires", "2027-01-31", "--cycle", "yearly", "--price", "60", "--currency", "USD",
+		"--renew-url", "https://my.vultr.com/billing")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+	if !strings.Contains(out, `"imported": true`) || len(r.src.registered) != 1 {
+		t.Fatalf("%s %+v", out, r.src.registered)
+	}
+	reg, plan := r.src.registered[0], r.src.plans[0]
+	if reg.Name != "osaka" || reg.Port != 2222 || reg.User != "ubuntu" || reg.Provider != "Vultr" {
+		t.Errorf("registration %+v", reg)
+	}
+	if plan == nil || plan.RenewURL != "https://my.vultr.com/billing" || plan.Cycle != renewal.Yearly {
+		t.Errorf("plan %+v", plan)
+	}
+}
+
 func TestErrors(t *testing.T) {
 	r := newRig(t)
 	cases := []struct {
@@ -112,6 +141,8 @@ func TestErrors(t *testing.T) {
 		{[]string{"history", "tokyo"}, ExitUsage, "--since"},
 		{[]string{"servers", "--nope"}, ExitUsage, "nope"},
 		{[]string{"reboot", "tokyo"}, ExitUsage, "unknown command"},
+		{[]string{"add", "--name", "osaka"}, ExitUsage, "--host"},
+		{[]string{"add", "--host", "198.51.100.4", "--password", "x"}, ExitUsage, "password"},
 	}
 	for _, c := range cases {
 		code, out, errOut := r.run(c.args...)
@@ -134,7 +165,7 @@ func TestHelp(t *testing.T) {
 	if code := Run(context.Background(), "", []string{"help"}, &out, &errOut); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	for _, cmd := range []string{"servers", "status", "history", "facts", "renewals", "spend", "audit", "mcp"} {
+	for _, cmd := range []string{"servers", "status", "history", "facts", "renewals", "spend", "audit", "add", "mcp"} {
 		if !strings.Contains(out.String(), cmd) {
 			t.Errorf("help does not mention %s", cmd)
 		}
