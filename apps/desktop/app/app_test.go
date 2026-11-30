@@ -373,7 +373,7 @@ func TestFirstRunWizardOpensAddServer(t *testing.T) {
 	}
 }
 
-// After quitting mid-wizard with MCP on, step 2 shows it on.
+// After quitting mid-wizard with MCP on, the agent step shows it on.
 func TestFirstRunWizardShowsTheStoredMCPSwitch(t *testing.T) {
 	w := &walk{t: t, b: fake.New(), r: &async.Manual{}}
 	w.b.NotOnboarded = true
@@ -381,7 +381,6 @@ func TestFirstRunWizardShowsTheStoredMCPSwitch(t *testing.T) {
 	a := New(Options{Backend: w.b, Runner: w.r, Now: func() time.Time { return now }})
 	w.tt = ui.NewTester(a.View, 1280, 1000)
 	w.flush()
-	w.click("Skip")
 	if s, ok := w.tt.AccessByRole(ui.RoleSwitch, "Let my agent use VPSGoGo"); !ok || !s.Checked {
 		t.Fatalf("the switch shows off although MCP is on: %+v", s)
 	}

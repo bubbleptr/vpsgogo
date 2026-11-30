@@ -248,7 +248,7 @@ App 不内置 agent。用户用自己信任的 agent（Claude Code、Codex 等�
 ## 6. 安装与分发
 
 - macOS：DMG（签名 + 公证）；Windows：NSIS 安装器；Linux：deb / rpm / PKGBUILD / 带 `install.sh` 的归档（均由 `mygo build` 产出）。
-- 首次启动向导（全程可跳过，完成或跳过后不再出现；已有服务器的老用户不显示）：通知渠道（可跳过）→ 接入 agent（开启 MCP、显示 setup prompt，agent 可顺带导入已有服务器；可跳过）→ 添加第一台服务器（已导入的可跳过）。
+- 首次启动向导（全程可跳过，完成或跳过后不再出现；已有服务器的老用户不显示）：接入 agent（开启 MCP、显示 setup prompt，agent 可顺带导入已有服务器；可跳过）→ 通知渠道（可选，之后可在设置里配）→ 添加第一台服务器（已导入的可跳过）。
 - 自动更新：GitHub Releases 源，增量更新；更新包以 Ed25519 签名，App 只装与内置公钥匹配的更新（mygo updater 与其原生窗口，菜单「Check for Updates…」）。发版步骤与密钥保管见 [release.md](release.md)。
 - 先只发 macOS（`darwin/universal` 的 DMG）；Windows 与 Linux 的安装包以后单独做。
 

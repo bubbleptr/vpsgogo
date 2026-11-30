@@ -98,36 +98,44 @@ func (g *rig) saves() []services.Settings {
 	return out
 }
 
+// toNotify skips the agent step, where the wizard starts.
+func (g *rig) toNotify() {
+	g.t.Helper()
+	g.click("Skip")
+	g.want("Step 2 of 3", "Notifications (optional)")
+}
+
 func TestWalkThroughKeepsTheOtherSettings(t *testing.T) {
 	saved := services.Settings{Timezone: "Asia/Shanghai", RemindHour: 9}
 	g := newRig(t, saved)
-	g.want("Step 1 of 3", "Notifications")
+	g.want("Step 1 of 3", agentsetup.Disclosure)
+	if g.tt.HasText("Webhook URL") {
+		t.Fatal("asks for notifications first")
+	}
+	if g.tt.HasText(agentsetup.Prompt(executable)) {
+		t.Fatal("shows the setup prompt before the user agreed")
+	}
+	g.click(agentsetup.SwitchLabel)
+	g.flush()
+	want := saved
+	want.MCP = true
+	if got := g.saves(); len(got) != 1 || !reflect.DeepEqual(got[0], want) {
+		t.Fatalf("step 1 saved %+v, want %+v", got, want)
+	}
+	g.want(agentsetup.Prompt(executable), "Copy prompt")
+	g.click("Continue")
 
+	g.want("Step 2 of 3", "Notifications (optional)")
 	g.typeInto("Webhook URL", hookURL)
 	g.click("Send test message")
 	g.flush()
 	g.want("Test message sent")
 	g.click("Continue")
 	g.flush()
-	hook := notify.ChannelConfig{Type: "webhook", URL: hookURL}
-	want := saved
-	want.Channels = []notify.ChannelConfig{hook}
-	if got := g.saves(); len(got) != 1 || !reflect.DeepEqual(got[0], want) {
-		t.Fatalf("step 1 saved %+v, want %+v", got, want)
-	}
-
-	g.want("Step 2 of 3", agentsetup.Disclosure)
-	if g.tt.HasText(agentsetup.Prompt(executable)) {
-		t.Fatal("shows the setup prompt before the user agreed")
-	}
-	g.click(agentsetup.SwitchLabel)
-	g.flush()
-	want.MCP = true
+	want.Channels = []notify.ChannelConfig{{Type: "webhook", URL: hookURL}}
 	if got := g.saves(); len(got) != 2 || !reflect.DeepEqual(got[1], want) {
 		t.Fatalf("step 2 saved %+v, want %+v", got, want)
 	}
-	g.want(agentsetup.Prompt(executable), "Copy prompt")
-	g.click("Continue")
 
 	g.want("Step 3 of 3")
 	g.click("Add a server")
@@ -151,8 +159,7 @@ func TestSkipSetupSavesNothing(t *testing.T) {
 
 func TestSkippingEachStepSavesNothing(t *testing.T) {
 	g := newRig(t, services.Settings{RemindHour: 9})
-	g.click("Skip")
-	g.want("Step 2 of 3")
+	g.toNotify()
 	g.click("Skip")
 	g.want("Step 3 of 3")
 	g.click("Later")
@@ -164,27 +171,28 @@ func TestSkippingEachStepSavesNothing(t *testing.T) {
 
 func TestABadChannelStaysOnTheStep(t *testing.T) {
 	g := newRig(t, services.Settings{RemindHour: 9})
+	g.toNotify()
 	g.typeInto("Webhook URL", "not a url")
 	g.click("Continue")
 	g.tt.Frame()
-	g.want("Step 1 of 3")
 	if g.r.Pending() != 0 {
 		t.Fatal("saved a channel notify would refuse")
 	}
-	if g.tt.HasText("Step 2 of 3") {
+	if !g.tt.HasText("Step 2 of 3") {
 		t.Fatal("moved on")
 	}
 }
 
 func TestContinueWaitsForTheSave(t *testing.T) {
 	g := newRig(t, services.Settings{RemindHour: 9})
+	g.toNotify()
 	g.typeInto("Webhook URL", hookURL)
 	g.click("Continue")
 	if a, _ := g.tt.AccessByRole(ui.RoleButton, "Continue"); !a.Disabled {
 		t.Fatal("Continue is enabled while saving")
 	}
 	g.flush()
-	g.want("Step 2 of 3")
+	g.want("Step 3 of 3")
 }
 
 // After quitting mid-wizard, the channel saved last time shows instead of
@@ -192,25 +200,26 @@ func TestContinueWaitsForTheSave(t *testing.T) {
 func TestAChannelFromBeforeIsKept(t *testing.T) {
 	hook := notify.ChannelConfig{Type: "webhook", URL: hookURL}
 	g := newRig(t, services.Settings{RemindHour: 9, Channels: []notify.ChannelConfig{hook}})
+	g.toNotify()
 	g.want("Notifications go to Webhook. Change them in Settings.")
 	if _, ok := g.tt.AccessByRole(ui.RoleTextField, "Webhook URL"); ok {
 		t.Fatal("offers to add a channel again")
 	}
 	g.click("Continue")
-	g.want("Step 2 of 3")
+	g.want("Step 3 of 3")
 	if g.b.Count("SaveSettings") != 0 {
 		t.Fatal("saved the channels again")
 	}
 }
 
-// Servers the user's agent registers during step 2 arrive by a refresh of
-// the store; step 3 then has nothing to add.
+// Servers the user's agent registers during the wizard arrive by a refresh
+// of the store; the last step then has nothing to add.
 func TestServersImportedOnTheWayFinish(t *testing.T) {
 	g := newRig(t, services.Settings{RemindHour: 9, MCP: true})
-	g.click("Skip")
-	g.want("Step 2 of 3", agentsetup.Prompt(executable)) // MCP was on already
+	g.want("Step 1 of 3", agentsetup.Prompt(executable)) // MCP was on already
 	g.s.Servers = []fleet.Server{{ID: "a", Name: "tokyo", Imported: true}, {ID: "b", Name: "osaka", Imported: true}}
 	g.click("Continue")
+	g.click("Skip")
 	g.want("Step 3 of 3", "Your agent added 2 servers.")
 	if _, ok := g.tt.AccessByRole(ui.RoleButton, "Add a server"); ok {
 		t.Fatal("asks for a first server although there are two")
@@ -238,7 +247,6 @@ func TestFinishThatFailsStillLetsTheUserIn(t *testing.T) {
 // failed. The switch then shows what is stored.
 func TestAFailedSaveShowsWhatWasStored(t *testing.T) {
 	g := newRig(t, services.Settings{RemindHour: 9})
-	g.click("Skip")
 	g.b.PartialSaveErr = errors.New("services: store the channels: keychain locked")
 	g.click(agentsetup.SwitchLabel)
 	g.flush()

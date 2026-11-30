@@ -106,13 +106,13 @@ var scenes = []scene{
 	{"dashboard-empty", nil},
 	{"welcome", nil},
 	{"welcome-agent", func(s *shot) {
-		s.click("Skip")
 		s.click("Let my agent use VPSGoGo")
 		s.flush()
 		s.tt.Advance(time.Second)
 		s.flush()
 		s.reveal("Continue")
 	}},
+	{"welcome-notify", func(s *shot) { s.click("Skip") }},
 	{"welcome-server", func(s *shot) {
 		s.click("Skip")
 		s.click("Skip")
