@@ -12,6 +12,7 @@ import (
 
 	"github.com/bubbleptr/vpsgogo/apps/desktop/entities/plan"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/entities/store"
+	"github.com/bubbleptr/vpsgogo/apps/desktop/features/installmonitoring"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/services"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/async"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/format"
@@ -50,6 +51,9 @@ type Options struct {
 	Today   func() renewal.Date
 	OnAdd   func()
 	OnOpen  func(id string)
+	// OnInstall opens the page that installs monitoring on the imported
+	// servers without it.
+	OnInstall func()
 }
 
 // status is what the polls found out about one server.
@@ -86,6 +90,15 @@ func (p *Page) View(c *ui.Context) {
 	ui.Column(c).Fill().Padding(24).Gap(16).Children(func() {
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "VPSGoGo").FontSize(kit.Rem(c, 24)).FontWeight(700).Grow(1)
+			if n := p.waiting(); n > 0 && p.o.OnInstall != nil {
+				label := "Install monitoring on 1 server"
+				if n > 1 {
+					label = fmt.Sprintf("Install monitoring on %d servers", n)
+				}
+				if ui.Button(c, label).Clicked() {
+					p.o.OnInstall()
+				}
+			}
 			if p.o.OnAdd != nil && len(p.servers()) > 0 {
 				if kit.GlassButton(c, "Add server").Clicked() {
 					p.o.OnAdd()
@@ -97,6 +110,17 @@ func (p *Page) View(c *ui.Context) {
 		})
 		kit.Muted(c, fmt.Sprintf("v%s · %s/%s", p.o.Info.Version, p.o.Info.OS, p.o.Info.Arch)).FontSize(kit.Rem(c, 12))
 	})
+}
+
+// waiting counts the imported servers without monitoring.
+func (p *Page) waiting() int {
+	n := 0
+	for _, srv := range p.servers() {
+		if installmonitoring.Waiting(srv) {
+			n++
+		}
+	}
+	return n
 }
 
 func (p *Page) servers() []fleet.Server {

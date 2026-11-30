@@ -175,6 +175,10 @@ var scenes = []scene{
 		s.click("Install monitoring")
 		s.flush()
 	}},
+	{"install-all", func(s *shot) {
+		s.click("Install monitoring on 1 server")
+		s.flush()
+	}},
 	{"server-install-no-key", func(s *shot) {
 		s.b.AgentErr = sshx.ErrAgentEmpty
 		s.reveal("Open osaka")

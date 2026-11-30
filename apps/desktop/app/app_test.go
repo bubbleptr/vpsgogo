@@ -402,3 +402,29 @@ func TestSidebarOpensAServer(t *testing.T) {
 	w.flush()
 	w.want("203.0.113.7:22")
 }
+
+// The dashboard offers the batch install while imported servers lack
+// monitoring, and the page it opens installs them.
+func TestDashboardInstallsMonitoringOnImportedServers(t *testing.T) {
+	w := &walk{t: t, b: fake.New(), r: &async.Manual{}}
+	w.b.Seed(fleet.Server{ID: "srv-1", Name: "osaka", Host: "198.51.100.4", Port: 22, User: "kieran", Imported: true})
+	w.b.Seed(fleet.Server{ID: "srv-2", Name: "tokyo", Host: "198.51.100.5", Port: 22, User: "root", Imported: true})
+	a := New(Options{Backend: w.b, Runner: w.r, Now: func() time.Time { return now }})
+	w.tt = ui.NewTester(a.View, 1280, 1000)
+	w.flush()
+	w.click("Install monitoring on 2 servers")
+	w.flush()
+	w.want("kieran@198.51.100.4:22", w.b.Fingerprint)
+	w.click("Trust and install on 2 servers")
+	w.flush()
+	for _, id := range []string{"srv-1", "srv-2"} {
+		if srv, _ := a.store.Server(id); srv.User != fleet.OpsUser {
+			t.Fatalf("%s not installed: %+v", id, srv)
+		}
+	}
+	w.click("Dashboard")
+	w.flush()
+	if w.tt.HasText("Install monitoring on") {
+		t.Fatal("still offers the install with every server monitored")
+	}
+}
