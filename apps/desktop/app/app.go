@@ -17,6 +17,8 @@ import (
 	"github.com/bubbleptr/vpsgogo/apps/desktop/pages/welcome"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/services"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/async"
+	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/icons"
+	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/kit"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/theme"
 	"github.com/bubbleptr/vpsgogo/packages/core/renewal"
 	"github.com/egoist/mygo/ui"
@@ -271,13 +273,13 @@ func (a *App) View(c *ui.Context) {
 			ui.Box(c).Height(bar.Bottom).Shrink(0).DragWindow()
 			selected := a.selectedItem()
 			nav := ui.Sidebar(c, &selected, func() {
-				ui.SidebarItem(c, "dashboard", nil, "Dashboard")
-				ui.SidebarItem(c, "renewals", nil, "Renewals")
-				ui.SidebarItem(c, "settings", nil, "Settings")
+				ui.SidebarItem(c, "dashboard", icons.Dashboard, "Dashboard")
+				ui.SidebarItem(c, "renewals", icons.Calendar, "Renewals")
+				ui.SidebarItem(c, "settings", icons.Settings, "Settings")
 				if len(a.store.Servers) > 0 {
 					ui.SidebarSection(c, "Servers", nil, func() {
 						for _, srv := range a.store.Servers {
-							ui.SidebarItem(c.Key(srv.ID), serverItem+srv.ID, nil, srv.Name)
+							ui.SidebarItem(c.Key(srv.ID), serverItem+srv.ID, icons.Server, srv.Name)
 						}
 					})
 				}
@@ -296,7 +298,7 @@ func (a *App) View(c *ui.Context) {
 				case a.loadErr != "":
 					ui.Column(c).Padding(32).Gap(12).Children(func() {
 						ui.Text(c, "VPSGoGo could not load your servers").FontWeight(700)
-						ui.Text(c, a.loadErr).TextColor(theme.Text(c, theme.Bad))
+						kit.Status(c, theme.Bad, a.loadErr)
 						if ui.Button(c, "Try again").Clicked() {
 							a.load()
 						}

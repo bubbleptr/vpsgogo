@@ -5,6 +5,7 @@ package kit
 import (
 	"slices"
 
+	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/icons"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/theme"
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
@@ -94,4 +95,30 @@ func Muted(c *ui.Context, s string) ui.Element {
 // it scales with the desktop's text size setting.
 func Rem(c *ui.Context, pt float32) float32 {
 	return c.Theme().Rem(pt / 13)
+}
+
+// Status is a line saying how something went, in the status's color
+// (docs/SPEC.md §9.2) after its icon, so the color is not all that tells
+// a success from a failure. Long words wrap beside the icon.
+func Status(c *ui.Context, s theme.Status, text string) ui.Element {
+	icon := icons.Alert
+	if s == theme.Good {
+		icon = icons.Check
+	}
+	return ui.Row(c).Gap(6).Shrink(1).MinWidth(0).TextColor(theme.Text(c, s)).Children(func() {
+		// The icon sits on the first line of words that wrap.
+		ui.Icon(c, icon).Shrink(0).AlignSelf(ui.Start).Margin(Rem(c, 2), 0, 0, 0)
+		ui.Text(c, text).Shrink(1).Wrap()
+	})
+}
+
+// IconButton is a stock button showing icon before its label, which names
+// it as on a stock button.
+func IconButton(c *ui.Context, icon *ui.SVG, label string) ui.Element {
+	return ui.Button(c, "").Label(label).Children(func() {
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, icon)
+			ui.Text(c, label).NoWrap()
+		})
+	})
 }

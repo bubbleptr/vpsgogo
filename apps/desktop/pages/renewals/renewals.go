@@ -15,6 +15,7 @@ import (
 	"github.com/bubbleptr/vpsgogo/apps/desktop/entities/store"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/services"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/async"
+	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/icons"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/kit"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/theme"
 	"github.com/bubbleptr/vpsgogo/packages/core/renewal"
@@ -96,10 +97,10 @@ func (p *Page) calendar(c *ui.Context, plans []renewal.Subscription, today renew
 		ui.Text(c, first.Format("January 2006")).FontSize(kit.Rem(c, 17)).FontWeight(700).Grow(1)
 		// Arrows, named for assistive technology and tests, so they do not
 		// outweigh the month they move.
-		if ui.Button(c, "‹").Label("Previous month").Clicked() {
+		if ui.Button(c, "").Label("Previous month").Children(func() { ui.Icon(c, icons.ChevronLeft).Width(kit.Rem(c, 16)).Height(kit.Rem(c, 16)) }).Clicked() {
 			p.month = renewal.DateOf(first.AddDate(0, -1, 0))
 		}
-		if ui.Button(c, "›").Label("Next month").Clicked() {
+		if ui.Button(c, "").Label("Next month").Children(func() { ui.Icon(c, icons.ChevronRight).Width(kit.Rem(c, 16)).Height(kit.Rem(c, 16)) }).Clicked() {
 			p.month = renewal.DateOf(first.AddDate(0, 1, 0))
 		}
 	})
@@ -189,14 +190,14 @@ func (p *Page) list(c *ui.Context, plans []renewal.Subscription, today renewal.D
 		kit.Muted(c, "No plans yet")
 	}
 	if p.msg != "" {
-		ui.Text(c, p.msg).TextColor(theme.Text(c, theme.Good))
+		kit.Status(c, theme.Good, p.msg)
 	}
 	if p.err != "" {
-		ui.Text(c, p.err).TextColor(theme.Text(c, theme.Bad))
+		kit.Status(c, theme.Bad, p.err)
 	}
 	if p.warn != "" {
 		ui.Row(c).Gap(12).Children(func() {
-			ui.Text(c, p.warn).TextColor(theme.Text(c, theme.Warn))
+			kit.Status(c, theme.Warn, p.warn)
 			if ui.Button(c, "Retry sync").Disabled(p.busy).Clicked() {
 				p.retrySync()
 			}

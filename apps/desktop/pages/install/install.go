@@ -242,7 +242,7 @@ func (p *Page) row(c *ui.Context, r *row) {
 	case r.probing:
 		kit.Muted(c, "Connecting…")
 	case r.probeErr != "":
-		ui.Text(c, r.probeErr).TextColor(theme.Text(c, theme.Bad)).Wrap()
+		kit.Status(c, theme.Bad, r.probeErr)
 	case r.state != installed:
 		ui.Text(c, r.fp).Font("monospace").Wrap().Selectable()
 	}

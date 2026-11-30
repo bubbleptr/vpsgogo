@@ -83,7 +83,7 @@ func (p *Page) View(c *ui.Context) {
 				p.serverView(c)
 			}
 			if p.err != "" {
-				ui.Text(c, p.err).TextColor(theme.Text(c, theme.Bad)).Wrap()
+				kit.Status(c, theme.Bad, p.err)
 			}
 		})
 	})

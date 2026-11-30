@@ -107,7 +107,7 @@ func (p *Page) View(c *ui.Context) {
 				p.setupStep(c)
 			}
 			if p.err != "" {
-				ui.Text(c, p.err).TextColor(theme.Text(c, theme.Bad)).Wrap()
+				kit.Status(c, theme.Bad, p.err)
 			}
 		})
 	})
@@ -287,7 +287,7 @@ func (p *Page) setupStep(c *ui.Context) {
 			if r.Error != "" {
 				line, s = r.Step+": failed", theme.Bad
 			}
-			ui.Text(c.Key(i), line).TextColor(theme.Text(c, s))
+			kit.Status(c.Key(i), s, line)
 		}
 	})
 	switch {
@@ -296,7 +296,7 @@ func (p *Page) setupStep(c *ui.Context) {
 		if p.server != nil {
 			name = p.server.Name
 		}
-		ui.Text(c, "Server ready").FontSize(kit.Rem(c, 17)).FontWeight(700).TextColor(theme.Text(c, theme.Good))
+		kit.Status(c, theme.Good, "Server ready").FontSize(kit.Rem(c, 17)).FontWeight(700)
 		ui.Text(c, fmt.Sprintf("%s is hardened and reports to VPSGoGo.", name)).Wrap()
 		if kit.GlassButton(c, "Open server").Clicked() && p.server != nil && p.o.OnOpen != nil {
 			p.o.OnOpen(p.server.ID)
