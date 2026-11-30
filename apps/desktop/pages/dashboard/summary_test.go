@@ -27,12 +27,12 @@ func (g *rig) goOffline(id string) {
 func TestSummaryCountsOnlyTheFleet(t *testing.T) {
 	g := newRig(t, web, db)
 	g.goOffline("srv-2")
-	g.want("2 servers", "1 online · 1 offline")
+	g.want("1 online · 1 offline")
 
 	g.s.RemoveServer("srv-2") // as the server page does
 	g.tt.Frame()
-	g.want("1 server", "1 online")
-	if g.tt.HasText("offline") {
+	g.want("1 online")
+	if g.tt.HasText("offline") || g.tt.HasText("Offline") {
 		t.Fatalf("a removed server still counts: %q", g.tt.Texts())
 	}
 }
@@ -86,9 +86,9 @@ func TestOfflineIsGreyNotRed(t *testing.T) {
 		label string
 		want  theme.Status
 	}{
-		{status{fails: OfflineAfter}, "offline", theme.Idle},
-		{status{}, "unknown", theme.Idle},
-		{status{ok: true}, "online", theme.Good},
+		{status{fails: OfflineAfter}, "Offline", theme.Idle},
+		{status{}, "Unknown", theme.Idle},
+		{status{ok: true}, "Online", theme.Good},
 	} {
 		s, label := c.st.state()
 		if s != c.want || label != c.label {

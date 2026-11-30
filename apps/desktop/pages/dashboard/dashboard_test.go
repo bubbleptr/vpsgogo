@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/bubbleptr/vpsgogo/apps/desktop/entities/store"
-	"github.com/bubbleptr/vpsgogo/apps/desktop/services"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/services/fake"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/async"
 	"github.com/bubbleptr/vpsgogo/packages/core/fleet"
@@ -17,18 +16,6 @@ import (
 )
 
 var now = time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
-
-func TestShowsAppInfo(t *testing.T) {
-	p := New(Options{Info: services.AppInfo{Version: "0.1.0-test", OS: "darwin", Arch: "arm64"}})
-	for _, dark := range []bool{false, true} {
-		tt := ui.NewTesterWith(p.View, 1200, 780, ui.TesterOptions{Dark: dark})
-		for _, want := range []string{"VPSGoGo", "v0.1.0-test · darwin/arm64"} {
-			if !tt.HasText(want) {
-				t.Errorf("dark=%v: no %q among %q", dark, want, tt.Texts())
-			}
-		}
-	}
-}
 
 type rig struct {
 	t      *testing.T
@@ -89,7 +76,7 @@ func TestCardShowsLatestSampleAndDaysLeft(t *testing.T) {
 			Disks: []monitoring.Disk{{Mount: "/", Used: 10 << 30, Total: 40 << 30}}},
 	)
 	g.flush()
-	g.want("web-1", "203.0.113.7", "online", "CPU 42%", "Memory 1.0 GB / 2.0 GB", "Disk 10.0 GB / 40.0 GB", "12 days left")
+	g.want("web-1", "203.0.113.7", "Online", "CPU 42%", "Memory 1.0 GB / 2.0 GB", "Disk 10.0 GB / 40.0 GB", "12 days left")
 	if err := g.tt.Click("Open web-1"); err != nil || g.opened != "srv-1" {
 		t.Fatalf("open: %v, opened %q", err, g.opened)
 	}
@@ -111,7 +98,7 @@ func TestCardShowsLatestSampleAndDaysLeft(t *testing.T) {
 func TestNoPlanNoSamples(t *testing.T) {
 	g := newRig(t, web)
 	g.flush()
-	g.want("No plan", "No samples yet", "online")
+	g.want("No plan", "No samples yet", "Online")
 }
 
 func TestExpiredPlanIsFlagged(t *testing.T) {
@@ -125,7 +112,7 @@ func TestOfflineAfterThreeFailedPolls(t *testing.T) {
 	g := newRig(t, web)
 	g.b.FailHistory("srv-1", errors.New("ssh: connect: timeout"))
 	g.flush() // first poll
-	g.want("unknown")
+	g.want("Unknown")
 	for range 2 {
 		g.tt.Advance(30 * time.Second)
 		g.flush()
@@ -133,12 +120,12 @@ func TestOfflineAfterThreeFailedPolls(t *testing.T) {
 	if n := g.b.Count("History"); n != 3 {
 		t.Fatalf("%d polls in 60 s", n)
 	}
-	g.want("offline")
+	g.want("Offline")
 
 	g.b.FailHistory("srv-1", nil)
 	g.tt.Advance(30 * time.Second)
 	g.flush()
-	g.want("online")
+	g.want("Online")
 }
 
 func TestPollsEveryThirtySeconds(t *testing.T) {
@@ -294,5 +281,19 @@ func TestALongAlertStaysInItsCard(t *testing.T) {
 	}
 	if label.W == 0 || label.X+label.W > edge {
 		t.Fatalf("label %+v past the card's content edge %v", label, edge)
+	}
+}
+
+// The whole card opens its server, not only a button on it.
+func TestClickingACardOpensItsServer(t *testing.T) {
+	g := newRig(t, web)
+	g.flush()
+	r, ok := g.tt.Find("203.0.113.7")
+	if !ok {
+		t.Fatalf("no host line among %q", g.tt.Texts())
+	}
+	g.tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	if g.opened != "srv-1" {
+		t.Fatalf("opened %q", g.opened)
 	}
 }

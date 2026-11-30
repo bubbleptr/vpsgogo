@@ -38,7 +38,7 @@ func top(t *testing.T, tt *ui.Tester, label string) float32 {
 // wizard keep clear of the window controls drawn over them.
 func TestKeepsClearOfTheWindowControls(t *testing.T) {
 	tt := titleBarTester(t, false, macBar)
-	for _, label := range []string{"Dashboard", "VPSGoGo"} {
+	for _, label := range []string{"Dashboard", "Add server"} {
 		if y := top(t, tt, label); y < macBar.Bottom {
 			t.Errorf("%q starts at %v, under the window controls (to %v)", label, y, macBar.Bottom)
 		}

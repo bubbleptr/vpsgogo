@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -340,7 +341,7 @@ func TestServerWithoutMonitoringLoadsNoMetrics(t *testing.T) {
 	osaka := fleet.Server{ID: "srv-1", Name: "osaka", Host: "198.51.100.4", Port: 22, User: "root", Imported: true}
 	g.s.Servers = []fleet.Server{osaka}
 	g.open()
-	g.want("osaka", "198.51.100.4:22", "Not set up yet, so there are no metrics.", "Expires 2026-12-15 · monthly · 5.99 USD")
+	g.want("osaka", "198.51.100.4", "Not set up yet, so there are no metrics.", "Expires 2026-12-15 · monthly · 5.99 USD")
 	if n := g.b.Count("History") + g.b.Count("Stream"); n != 0 {
 		t.Fatalf("%d metric calls for a server without gogo-agent", n)
 	}
@@ -484,5 +485,21 @@ func TestInstallThatFinishesAfterLeavingStartsNothing(t *testing.T) {
 	g.flush()
 	if n := g.b.Count("History") + g.b.Count("Stream"); n != 0 {
 		t.Fatalf("%d metric calls for a page that is closed", n)
+	}
+}
+
+// The heading's subtitle is where the server is, as the dashboard says
+// it: no default port, and no host key, which is kept for the end.
+func TestSubtitleIsTheAddress(t *testing.T) {
+	g := newRig(t)
+	srv := web
+	srv.Provider, srv.HostKeyFP = "Vultr", "SHA256:abc"
+	g.s.Servers = []fleet.Server{srv}
+	g.open()
+	g.want("Vultr · 203.0.113.7", "Host key SHA256:abc")
+	for _, s := range g.tt.Texts() {
+		if strings.HasSuffix(s, ":22") || strings.Contains(s, "203.0.113.7 · SHA256") {
+			t.Fatalf("subtitle %q", s)
+		}
 	}
 }

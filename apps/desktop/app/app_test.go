@@ -101,7 +101,7 @@ func TestWalk(t *testing.T) {
 
 func walkThrough(t *testing.T, dark bool) {
 	w := newWalk(t, dark)
-	w.want("No servers yet", "v0.1.0-test · darwin/arm64")
+	w.want("No servers yet")
 
 	// The server step: a probe that fails, then one that works.
 	w.click("Add server")
@@ -152,7 +152,7 @@ func walkThrough(t *testing.T, dark bool) {
 
 	// The renewals page: the plan and this month's spend, then renewing.
 	w.click("Renewals")
-	w.want("web-1", "14 days left", "This month: 5.99 USD")
+	w.want("web-1", "14 days left", "Spend this month", "5.99 USD")
 	w.click("Mark web-1 renewed")
 	w.flush()
 	w.want("web-1 renewed until 2027-01-15", "45 days left")
@@ -400,7 +400,7 @@ func TestSidebarOpensAServer(t *testing.T) {
 	w.want("198.51.100.20:2222")
 	w.click("web-1")
 	w.flush()
-	w.want("203.0.113.7:22")
+	w.want("203.0.113.7")
 }
 
 // The dashboard offers the batch install while imported servers lack

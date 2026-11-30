@@ -38,6 +38,37 @@ func Card(c *ui.Context) ui.Element {
 	return ui.Column(c).Padding(16).Gap(8).Radius(12).Background(t.Surface).Border(1, t.Border)
 }
 
+// CardButton is a Card that is one button, named label for assistive
+// technology and tests: a click anywhere on it opens what it shows. It
+// lights up under the pointer as a stock button does.
+func CardButton(c *ui.Context, label string) ui.Element {
+	t := c.Theme()
+	b := ui.ButtonBase(c).Label(label).Column().AlignItems(ui.Stretch).Justify(ui.Start).
+		Padding(16).Gap(8).Radius(12).Border(1, t.Border)
+	switch {
+	case b.Pressed():
+		b.Background(t.SurfacePressed)
+	case b.Hovered():
+		b.Background(t.SurfaceHover)
+	default:
+		b.Background(t.Surface)
+	}
+	return b
+}
+
+// Stat is a Card of one figure: what it counts, the figure, and what
+// makes it up, if anything. It returns the figure, for a status color.
+func Stat(c *ui.Context, caption, value, detail string) (figure ui.Element) {
+	Card(c).Gap(4).Children(func() {
+		Muted(c, caption).FontSize(Rem(c, 12)).FontWeight(600)
+		figure = ui.Text(c, value).FontSize(Rem(c, 20)).FontWeight(700)
+		if detail != "" {
+			Muted(c, detail).Wrap()
+		}
+	})
+	return figure
+}
+
 // Muted is secondary text in the system's muted color.
 func Muted(c *ui.Context, s string) ui.Element {
 	return ui.Text(c, s).TextColor(c.Theme().TextMuted)

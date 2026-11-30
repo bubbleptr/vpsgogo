@@ -56,7 +56,7 @@ func (p *Page) View(c *ui.Context) {
 	slices.SortStableFunc(plans, func(a, b renewal.Subscription) int { return a.DaysLeft(today) - b.DaysLeft(today) })
 	ui.Scroll(c).Fill().Children(func() {
 		ui.Column(c).Padding(24).Gap(16).Children(func() {
-			ui.Text(c, "Upcoming renewals").FontSize(kit.Rem(c, 24)).FontWeight(700)
+			ui.Text(c, "Renewals").FontSize(kit.Rem(c, 24)).FontWeight(700)
 			p.spend(c, plans, today)
 			kit.Card(c).AlignSelf(ui.Start).Children(func() {
 				p.calendar(c, plans, today)
@@ -70,13 +70,14 @@ func (p *Page) spend(c *ui.Context, plans []renewal.Subscription, today renewal.
 	monthStart, monthEnd := plan.Month(today)
 	yearStart := renewal.Date{Year: today.Year, Month: time.January, Day: 1}
 	yearEnd := renewal.Date{Year: today.Year, Month: time.December, Day: 31}
+	// As the dashboard's figures.
 	ui.Row(c).Wrap().Gap(12).Children(func() {
-		for _, line := range []string{
-			"This month: " + amounts(renewal.Spend(plans, monthStart, monthEnd)),
-			"This year: " + amounts(renewal.Spend(plans, yearStart, yearEnd)),
+		for _, s := range []struct{ caption, value string }{
+			{"Spend this month", amounts(renewal.Spend(plans, monthStart, monthEnd))},
+			{"Spend this year", amounts(renewal.Spend(plans, yearStart, yearEnd))},
 		} {
-			kit.Card(c.Key(line[:9])).Width(220).Grow(1).Children(func() {
-				ui.Text(c, line).FontSize(kit.Rem(c, 15)).FontWeight(600).Wrap()
+			ui.Box(c.Key(s.caption)).Width(220).Grow(1).Children(func() {
+				kit.Stat(c, s.caption, s.value, "")
 			})
 		}
 	})
@@ -86,7 +87,7 @@ func amounts(as []renewal.Amount) string {
 	if s := plan.Amounts(as); s != "" {
 		return s
 	}
-	return "nothing due"
+	return "Nothing due"
 }
 
 func (p *Page) calendar(c *ui.Context, plans []renewal.Subscription, today renewal.Date) {

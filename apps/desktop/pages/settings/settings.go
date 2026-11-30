@@ -84,7 +84,7 @@ func (p *Page) View(c *ui.Context) {
 	// view however long the page.
 	ui.Column(c).Fill().Children(func() {
 		ui.Row(c).Wrap().Gap(12).Padding(24, 24, 8, 24).MaxWidth(760).AlignItems(ui.Center).Shrink(0).Children(func() {
-			ui.Text(c, "Preferences").FontSize(kit.Rem(c, 24)).FontWeight(700).Grow(1)
+			ui.Text(c, "Settings").FontSize(kit.Rem(c, 24)).FontWeight(700).Grow(1)
 			if p.msg != "" {
 				ui.Text(c, p.msg).TextColor(theme.Text(c, theme.Good))
 			}
