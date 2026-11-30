@@ -58,3 +58,19 @@ func TestAnUpgradeWithServersCountsAsOnboarded(t *testing.T) {
 		t.Fatal("an install with servers shows the first-run wizard")
 	}
 }
+
+// Quitting the wizard after the agent imported servers, then removing
+// them all, does not bring the wizard back.
+func TestOnboardedByServersStays(t *testing.T) {
+	l := openLive(t, t.TempDir(), vault.NewMemory(), noDial(t))
+	srv := addServer(t, l, "tokyo")
+	if !onboarded(t, l) {
+		t.Fatal("not onboarded with a server")
+	}
+	if err := l.RemoveServer(context.Background(), srv.ID); err != nil {
+		t.Fatal(err)
+	}
+	if !onboarded(t, l) {
+		t.Fatal("removing the last server brought the wizard back")
+	}
+}

@@ -134,8 +134,11 @@ func (a *App) load() {
 		}
 		post(func() {
 			a.loading = false
-			a.welcoming = !onboarded
 			a.store = store.Store{Loaded: true, Servers: servers, Plans: plans, Settings: s}
+			if !onboarded && !a.welcoming {
+				a.welcoming = true
+				a.welcome.Open()
+			}
 			if a.stale {
 				a.stale = false
 				a.Refresh()

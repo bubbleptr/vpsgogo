@@ -74,6 +74,8 @@ func (l *Live) SaveSettings(ctx context.Context, s Settings) error {
 		return err
 	}
 
+	l.edit.Lock()
+	defer l.edit.Unlock()
 	old, err := l.storedSettings()
 	if err != nil {
 		return err
@@ -119,20 +121,26 @@ func (l *Live) SaveSettings(ctx context.Context, s Settings) error {
 }
 
 // Onboarded reports whether the first-run wizard is done: the user
-// finished or skipped it, or already has servers, as after an upgrade from
-// a version without it.
+// finished or skipped it, or has servers, as after an upgrade from a
+// version without it or an import before quitting the wizard. Servers
+// count once: removing them later does not bring the wizard back.
 func (l *Live) Onboarded(ctx context.Context) (bool, error) {
 	st, err := l.storedSettings()
 	if err != nil || st.Onboarded {
 		return st.Onboarded, err
 	}
 	servers, err := l.fleet.List(ctx)
-	return len(servers) > 0, err
+	if err != nil || len(servers) == 0 {
+		return false, err
+	}
+	return true, l.FinishOnboarding(ctx)
 }
 
 // FinishOnboarding records that the user is done with the first-run
 // wizard, leaving the other settings as they are.
 func (l *Live) FinishOnboarding(ctx context.Context) error {
+	l.edit.Lock()
+	defer l.edit.Unlock()
 	st, err := l.storedSettings()
 	if err != nil {
 		return err

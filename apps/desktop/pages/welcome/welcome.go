@@ -53,11 +53,13 @@ type Page struct {
 	err     string
 }
 
-// New returns the wizard at its first step.
-func New(o Options) *Page {
-	p := &Page{o: o, newType: channelform.Types[0], mcp: o.Store.Settings.MCP}
+// New returns the wizard; Open starts it from the store.
+func New(o Options) *Page { return &Page{o: o} }
+
+// Open starts the wizard at its first step, from the stored settings.
+func (p *Page) Open() {
+	*p = Page{o: p.o, newType: channelform.Types[0], mcp: p.o.Store.Settings.MCP}
 	p.channel = channelform.Edit(notify.ChannelConfig{Type: p.newType})
-	return p
 }
 
 // View builds the wizard, which fills the window.

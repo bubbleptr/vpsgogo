@@ -39,6 +39,7 @@ func newRig(t *testing.T, saved services.Settings) *rig {
 	g.p = New(Options{Backend: g.b, Runner: g.r, Store: g.s,
 		Info:   services.AppInfo{Version: "0.1.0", Executable: executable},
 		OnDone: func(add bool) { g.done = append(g.done, add) }})
+	g.p.Open()
 	g.tt = ui.NewTester(g.p.View, 1000, 1200)
 	return g
 }
