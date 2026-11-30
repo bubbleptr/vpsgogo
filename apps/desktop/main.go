@@ -14,11 +14,18 @@ import (
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/async"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/theme"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/updater"
+	updaterui "github.com/egoist/mygo/plugins/updater/native"
 	"github.com/egoist/mygo/ui"
 )
 
-// version is set at build time with -ldflags "-X main.version=...".
-var version = "0.1.0-dev"
+// version is mygo.json's, which mygo build links in; "dev" in go run.
+func version() string {
+	if v := mygo.App.Version(); v != "" {
+		return v
+	}
+	return "dev"
+}
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "mcp" {
@@ -27,7 +34,10 @@ func main() {
 	if len(os.Args) > 1 && cli.IsCommand(os.Args[1]) {
 		os.Exit(runCLI(os.Args[1:]))
 	}
+	// Only the window checks for updates: never `mcp` or a CLI command.
+	mygo.Use(updaterui.Plugin)
 	mygo.App.WhenReady(func() {
+		mygo.App.SetMenu(menu())
 		dir, err := mygo.App.Path(mygo.PathUserData)
 		if err != nil {
 			log.Fatal(err)
@@ -41,7 +51,7 @@ func main() {
 			Vault:       services.Keychain{},
 			AgentBinary: agentbin.Binary,
 			MCPSocket:   sock,
-			Version:     version,
+			Version:     version(),
 		})
 		if err != nil {
 			log.Fatal(err)
@@ -52,7 +62,7 @@ func main() {
 		shell := app.New(app.Options{
 			Backend: backend,
 			Runner:  runner,
-			Info:    services.System{Version: version}.Info(),
+			Info:    services.System{Version: version()}.Info(),
 		})
 		backend.OnChange(shell.Refresh) // a server the user's agent registered
 		if err := backend.StartMCP(); err != nil {
@@ -73,6 +83,27 @@ func main() {
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// menu is macOS's default with "Check for Updates…" after About.
+func menu() *mygo.Menu {
+	return mygo.NewMenu([]*mygo.MenuItem{
+		{Label: "VPSGoGo", Submenu: []*mygo.MenuItem{
+			{Role: mygo.RoleAbout},
+			updater.MenuItem(),
+			mygo.Separator(),
+			{Role: mygo.RoleServices},
+			mygo.Separator(),
+			{Role: mygo.RoleHide},
+			{Role: mygo.RoleHideOthers},
+			{Role: mygo.RoleUnhide},
+			mygo.Separator(),
+			{Role: mygo.RoleQuit},
+		}},
+		{Role: mygo.RoleEditMenu},
+		{Role: mygo.RoleViewMenu},
+		{Role: mygo.RoleWindowMenu},
+	})
 }
 
 // mcpBridge is `vpsgogo mcp`, which an agent runs as its MCP server: it

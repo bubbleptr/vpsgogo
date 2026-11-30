@@ -2,5 +2,16 @@
   "name": "VPSGoGo",
   "identifier": "io.github.bubbleptr.vpsgogo",
   "version": "0.1.0",
-  "out": "build"
+  "out": "build",
+  "copyright": "© 2026 VPSGoGo contributors",
+  "updates": {
+    "publicKey": "yVq2NkblAXVa7IInRIa5Le8I8rhmkt9lPN/AZvt9jhY=",
+    "github": "bubbleptr/vpsgogo",
+    "changelog": "../../CHANGELOG.md"
+  },
+  "macos": {
+    "notarize": {
+      "keychainProfile": "notary"
+    }
+  }
 }

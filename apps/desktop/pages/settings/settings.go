@@ -247,6 +247,10 @@ func (p *Page) mcpView(c *ui.Context) {
 			kit.Muted(c, "The setup prompt is unavailable: VPSGoGo could not find its own executable.").Wrap()
 			return
 		}
+		if Temporary(exe) {
+			kit.Muted(c, "Move VPSGoGo to Applications and open it from there to set up your agent. This copy runs from a temporary place that is gone after a restart.").Wrap()
+			return
+		}
 		prompt := SetupPrompt(exe)
 		ui.Divider(c)
 		ui.Text(c, "Set up your agent").FontWeight(600)
@@ -268,6 +272,18 @@ func SetupPrompt(exe string) string {
 		"VPSGoGo's executable on this computer is:\n" + shellQuote(exe) + "\n\n" +
 		"Ask me before you change any configuration file, and tell me what you set up when you are done."
 }
+
+// Temporary reports whether exe runs from where it will not stay: a
+// mounted disk image, which is read-only, or the copy macOS runs until the
+// app is moved (App Translocation). An app on another drive under
+// /Volumes stays.
+func Temporary(exe string) bool {
+	return strings.Contains(exe, "/AppTranslocation/") ||
+		strings.HasPrefix(exe, "/Volumes/") && readOnlyVolume(exe)
+}
+
+// readOnlyVolume is isReadOnlyVolume; tests replace it.
+var readOnlyVolume = isReadOnlyVolume
 
 // shellQuote quotes a path for the shell, whatever characters it holds.
 func shellQuote(path string) string {

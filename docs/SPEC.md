@@ -249,7 +249,8 @@ App 不内置 agent。用户用自己信任的 agent（Claude Code、Codex 等�
 
 - macOS：DMG（签名 + 公证）；Windows：NSIS 安装器；Linux：deb / rpm / PKGBUILD / 带 `install.sh` 的归档（均由 `mygo build` 产出）。
 - 首次启动向导：语言（中/英）→ 通知渠道（可跳过）→ 接入 agent（开启 MCP、显示 setup prompt，agent 可顺带导入已有服务器；可跳过）→ 添加第一台服务器（已导入的可跳过）。
-- 自动更新：GitHub Releases 源，增量更新。
+- 自动更新：GitHub Releases 源，增量更新；更新包以 Ed25519 签名，App 只装与内置公钥匹配的更新（mygo updater 与其原生窗口，菜单「Check for Updates…」）。发版步骤与密钥保管见 [release.md](release.md)。
+- 先只发 macOS（`darwin/universal` 的 DMG）；Windows 与 Linux 的安装包以后单独做。
 
 ---
 
@@ -287,7 +288,7 @@ App 不内置 agent。用户用自己信任的 agent（Claude Code、Codex 等�
 | M5b | Apple 原生风格（§9）：系统主题、Liquid Glass 主按钮、仪表盘汇总卡片与服务器卡片、状态色、带刻度的图表 | M5a 的 `ui.Tester` 测试不改断言仍全部通过；`Tester.Image()` 生成各页 light/dark 截图；状态色对比度测试（≥ 4.5:1）；开启减少透明度时主按钮退回不透明表面 | 用户验收截图；真机 macOS 添加 fresh-vps VM 全流程 |
 | M6 | 只读 MCP：App 内 unix socket server + `mcp` stdio 转发、§4.5.1 只读工具、§4.5.2 命令行、脱敏、`audit`、设置页开关与 setup prompt、`docs/agent-setup.md`、`vpsgogo` 技能 | 进程内 MCP client 调通每个只读工具（假 fleet / 假 SSH）；脱敏测试；只读工具不接受 agent 传入命令或路径；每次调用写审计；App 未运行时 `mcp` 子命令非 0 退出；vm 测试：经 stdio 调 `server_facts` 返回 fresh-vps 的系统与监听端口 | 把设置页的 setup prompt 粘到任一 agent（如 Antigravity、Claude Code），它按指南完成接入；再问「我的服务器状态如何」，回答与仪表盘一致 |
 | M6b | 导入已有服务器（§4.1.1）：`add_server` 工具与 `vpsgogo add`、「未接入」状态、App 内「安装监控」（ssh-agent 登录、跳过加固）、setup 指南的导入一节 | 单测：`add_server` 拒绝密码/私钥字段与重复地址、到期日格式；CLI 测试；`ui.Tester`：未接入的服务器显示「安装监控」，确认框含指纹与 token 提示；vm 测试：经测试用 ssh-agent 以 sudo 用户安装监控后 `gogo-agent` active，密码登录与 sshd 配置、ufw 状态与安装前一致 | 让自己的 agent 从一个服务器资料文件夹导入，确认后在 App 里看到这些服务器；对其中一台点「安装监控」，仪表盘出现指标 |
-| M8 | 打包、签名、自动更新、首次启动向导 | `go tool mygo build -platform darwin/universal -skip-notarize` 产出 DMG；更新包签名校验测试（坏签名被拒） | 签名 + 公证后的 DMG 在干净 Mac 上安装运行 |
+| M8 | macOS 打包、签名、自动更新、首次启动向导（不含语言步骤） | `scripts/verify.sh M8`：`go tool mygo build -platform darwin/universal -skip-notarize` 产出 DMG；App 带两种架构的 gogo-agent、`codesign --verify` 通过；更新包的签名与 `mygo.json` 的公钥匹配，改动过的包或别的密钥验不过（安装时拒绝坏签名由 mygo updater 负责）；打包后的 `help`/`servers`/`mcp` 退出码不变；向导的 `ui.Tester` 测试 | 签名 + 公证后的 DMG 在干净 Mac 上安装运行，走完首次启动向导 |
 
 ### 8.1 推荐的 `/goal` 条件写法
 
