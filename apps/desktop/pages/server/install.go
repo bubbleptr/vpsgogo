@@ -81,7 +81,7 @@ func (p *Page) confirmInstall(c *ui.Context, srv fleet.Server) {
 	kit.Card(c).Children(func() {
 		ui.Text(c, in.fingerprint).FontWeight(600).Wrap()
 	})
-	ui.Text(c, fmt.Sprintf("VPSGoGo logs in as %s with the keys in your ssh-agent, adds a gogo user and installs gogo-agent. It leaves SSH, the firewall and updates as they are. Your notification channels' tokens are copied to the server so it can alert you.", srv.User)).Wrap()
+	ui.Text(c, fmt.Sprintf("VPSGoGo logs in as %s with the keys in your ssh-agent. It adds a gogo user with password-less sudo and a key that VPSGoGo keeps, and installs gogo-agent. It leaves SSH, the firewall and updates as they are. Your notification channels' tokens are copied to the server so it can alert you.", srv.User)).Wrap()
 	ui.Row(c).Gap(8).Children(func() {
 		if ui.Button(c, "Cancel").Clicked() {
 			p.inst = nil

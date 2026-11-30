@@ -112,6 +112,11 @@ func TestInstallMonitoringOnExistingVPS(t *testing.T) {
 		t.Fatalf("History: %d samples, %v", len(samples), err)
 	}
 
+	// What `vpsgogo facts` reads, on a server without ufw or fail2ban.
+	if f, err := l.Facts(ctx, srv.ID); err != nil || f.OS == "" {
+		t.Fatalf("Facts: %+v, %v", f, err)
+	}
+
 	// Again: as gogo now, and it still hardens nothing.
 	if err := l.InstallMonitoring(ctx, srv.ID, fp, func(provisioning.StepResult) {}); err != nil {
 		t.Fatalf("rerun: %v", err)

@@ -449,8 +449,11 @@ func (p *Page) remove(c *ui.Context, srv fleet.Server) {
 		ui.Text(c, p.removeErr).TextColor(theme.Text(c, theme.Bad))
 	}
 	msg := "VPSGoGo forgets this server, its plan and its SSH key. Once set up, the server allows neither root nor password logins, so without this key nobody can log in over SSH. The server itself keeps running."
-	if srv.Imported {
-		msg = "VPSGoGo forgets this server, its plan and its SSH key. The server keeps running, and its login settings are as they were: VPSGoGo never changed them."
+	switch {
+	case srv.Imported && srv.User == fleet.OpsUser:
+		msg = "VPSGoGo forgets this server, its plan and its SSH key. The server keeps running with its own login settings. The gogo user, its sudo rule and gogo-agent stay on it, with your notification tokens, until you remove them."
+	case srv.Imported:
+		msg = "VPSGoGo forgets this server and its plan. The server keeps running with its own login settings."
 	}
 	if ui.AlertDialog(c, &p.confirming, "Remove "+name+"?", msg, "Cancel", "Remove") == 1 {
 		id, gen := p.id, p.gen

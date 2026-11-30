@@ -378,5 +378,5 @@ func TestOnlyImportedServersOfferTheInstall(t *testing.T) {
 func TestRemovingAnImportedServerSaysItsLoginsStay(t *testing.T) {
 	g := importedRig(t)
 	g.click("Remove server")
-	g.want("its login settings are as they were")
+	g.want("The server keeps running with its own login settings.")
 }
