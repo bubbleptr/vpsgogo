@@ -34,11 +34,11 @@ func TestRegisterStoresTheServerAndItsPlanAndTellsTheApp(t *testing.T) {
 	}
 
 	// A refused registration stores no plan and changes nothing.
-	if _, err := l.Register(ctx, fleet.Registration{NewServer: fleet.NewServer{Name: "dup", Host: "198.51.100.4"}}, &plan); err == nil {
+	if _, err := l.Register(ctx, fleet.Registration{NewServer: fleet.NewServer{Name: "dup", Host: "198.51.100.4"}, User: "root"}, &plan); err == nil {
 		t.Fatal("registered the same address twice")
 	}
 	bad := renewal.Subscription{ServerID: "new", Cycle: renewal.Monthly}
-	if _, err := l.Register(ctx, fleet.Registration{NewServer: fleet.NewServer{Host: "198.51.100.5"}}, &bad); err == nil {
+	if _, err := l.Register(ctx, fleet.Registration{NewServer: fleet.NewServer{Host: "198.51.100.5"}, User: "root"}, &bad); err == nil {
 		t.Fatal("registered with a plan that has no expiry date")
 	}
 	servers, _ := l.Servers(ctx)
@@ -55,7 +55,7 @@ func TestInstallMonitoringNeedsTheSSHAgent(t *testing.T) {
 	ctx := context.Background()
 	l := openLive(t, t.TempDir(), vault.NewMemory(), noDial(t))
 	l.sshAuthSock = ""
-	s, err := l.Register(ctx, fleet.Registration{NewServer: fleet.NewServer{Host: "198.51.100.4"}}, nil)
+	s, err := l.Register(ctx, fleet.Registration{NewServer: fleet.NewServer{Host: "198.51.100.4"}, User: "root"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestPlanSavedDuringTheInstallReachesTheServer(t *testing.T) {
 		dials.Add(1)
 		return nil, sshx.ErrHostKeyMismatch // final: no retries
 	})
-	s, err := l.Register(ctx, fleet.Registration{NewServer: fleet.NewServer{Host: "198.51.100.4"}}, nil)
+	s, err := l.Register(ctx, fleet.Registration{NewServer: fleet.NewServer{Host: "198.51.100.4"}, User: "root"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

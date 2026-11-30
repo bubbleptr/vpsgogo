@@ -142,7 +142,8 @@ func TestErrors(t *testing.T) {
 		{[]string{"servers", "--nope"}, ExitUsage, "nope"},
 		{[]string{"reboot", "tokyo"}, ExitUsage, "unknown command"},
 		{[]string{"add", "--name", "osaka"}, ExitUsage, "--host"},
-		{[]string{"add", "--host", "198.51.100.4", "--password", "x"}, ExitUsage, "password"},
+		{[]string{"add", "--host", "198.51.100.4", "--user", "root", "--password", "x"}, ExitUsage, "password"},
+		{[]string{"add", "--host", "198.51.100.4"}, ExitUsage, "--user"},
 	}
 	for _, c := range cases {
 		code, out, errOut := r.run(c.args...)

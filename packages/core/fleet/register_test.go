@@ -16,7 +16,7 @@ import (
 func TestRegisterKeepsARecordWithoutAHostKey(t *testing.T) {
 	ctx := context.Background()
 	svc, _ := newService(t)
-	s, err := svc.Register(ctx, Registration{NewServer: NewServer{Host: "203.0.113.7", Provider: "Vultr"}})
+	s, err := svc.Register(ctx, Registration{NewServer: NewServer{Host: "203.0.113.7", Provider: "Vultr"}, User: "root"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,6 +41,9 @@ func TestRegisterLoginUser(t *testing.T) {
 	}{
 		{"ubuntu", true},
 		{"deploy_1", true},
+		{"root", true},
+		{"", false}, // no guessing: installing monitoring logs in as it
+		{"  ", false},
 		{"gogo", false}, // the user VPSGoGo creates
 		{"Root", false},
 		{"a b", false},
@@ -76,11 +79,11 @@ func TestRegisterRefusesWhatLookupsWouldConfuse(t *testing.T) {
 		{"name is another's ID", NewServer{Name: tokyo.ID, Host: "203.0.113.9"}, tokyo.ID},
 		{"address is another's name", NewServer{Host: "tokyo"}, "tokyo"},
 	} {
-		if _, err := svc.Register(ctx, Registration{NewServer: c.in}); err == nil || !strings.Contains(err.Error(), c.says) {
+		if _, err := svc.Register(ctx, Registration{NewServer: c.in, User: "root"}); err == nil || !strings.Contains(err.Error(), c.says) {
 			t.Errorf("%s: err = %v, want one naming %q", c.name, err, c.says)
 		}
 	}
-	if _, err := svc.Register(ctx, Registration{NewServer: NewServer{Name: "tokyo-2", Host: "203.0.113.7", Port: 2222}}); err != nil {
+	if _, err := svc.Register(ctx, Registration{NewServer: NewServer{Name: "tokyo-2", Host: "203.0.113.7", Port: 2222}, User: "root"}); err != nil {
 		t.Errorf("same address on another port: %v", err)
 	}
 	if list, _ := svc.List(ctx); len(list) != 2 {
@@ -123,7 +126,7 @@ func TestRegisterAtOnceKeepsOne(t *testing.T) {
 	var ok atomic.Int32
 	for i := range 8 {
 		wg.Go(func() {
-			if _, err := svc.Register(ctx, Registration{NewServer: NewServer{Name: fmt.Sprintf("s%d", i), Host: "203.0.113.7"}}); err == nil {
+			if _, err := svc.Register(ctx, Registration{NewServer: NewServer{Name: fmt.Sprintf("s%d", i), Host: "203.0.113.7"}, User: "root"}); err == nil {
 				ok.Add(1)
 			}
 		})
@@ -142,11 +145,11 @@ func TestRegisterComparesIPAddressesNotSpellings(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, h := range []string{"2001:db8::1", "2001:0DB8:0:0:0:0:0:1"} {
-		if _, err := svc.Register(ctx, Registration{NewServer: NewServer{Name: "new", Host: h}}); err == nil {
+		if _, err := svc.Register(ctx, Registration{NewServer: NewServer{Name: "new", Host: h}, User: "root"}); err == nil {
 			t.Errorf("registered %s again", h)
 		}
 	}
-	s, err := svc.Register(ctx, Registration{NewServer: NewServer{Host: "2001:0db8::0002"}})
+	s, err := svc.Register(ctx, Registration{NewServer: NewServer{Host: "2001:0db8::0002"}, User: "root"})
 	if err != nil || s.Host != "2001:db8::2" {
 		t.Fatalf("%+v %v: want the address stored in its short form", s, err)
 	}
@@ -155,7 +158,7 @@ func TestRegisterComparesIPAddressesNotSpellings(t *testing.T) {
 func TestPinHostKeyOnlyOnce(t *testing.T) {
 	ctx := context.Background()
 	svc, _ := newService(t)
-	s, _ := svc.Register(ctx, Registration{NewServer: NewServer{Host: "203.0.113.7"}})
+	s, _ := svc.Register(ctx, Registration{NewServer: NewServer{Host: "203.0.113.7"}, User: "root"})
 	if err := svc.PinHostKey(ctx, s.ID, fp); err != nil {
 		t.Fatal(err)
 	}

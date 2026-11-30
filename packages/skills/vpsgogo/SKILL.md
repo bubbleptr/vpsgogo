@@ -22,7 +22,7 @@ If you have a shell, the `vpsgogo` command does the same as the MCP tools and pr
 | When do I have to renew? | `list_renewals` | `vpsgogo renewals` |
 | What do my servers cost? | `spend_summary` | `vpsgogo spend` |
 | What did agents do through VPSGoGo? | `audit_log` | `vpsgogo audit [--server <server>] [--since 24h] [--limit 20]` |
-| Put my existing servers in VPSGoGo | `add_server` | `vpsgogo add --host <address> [--name …] [--port …] [--user …] [--provider …] [--expires YYYY-MM-DD --cycle monthly\|quarterly\|yearly\|once] [--price …] [--currency …] [--renew-url …]` |
+| Put my existing servers in VPSGoGo | `add_server` | `vpsgogo add --host <address> --user <login user> [--name …] [--port …] [--provider …] [--expires YYYY-MM-DD --cycle monthly\|quarterly\|yearly\|once] [--price …] [--currency …] [--renew-url …]` |
 
 `since` and `until` take a duration back from now, such as `24h`, or an RFC 3339 time, at most 7 days back.
 
@@ -43,7 +43,7 @@ If you have a shell, the `vpsgogo` command does the same as the MCP tools and pr
 ## Importing servers the user already has
 
 1. Ask where they keep notes on their servers (a folder, a file, `~/.ssh/config`). Read only what they point you to.
-2. For each server, gather: address, SSH port, the user they log in as (root or one with password-less sudo), a name, the provider, and, if written down, when it expires, how often it renews, the price and currency, and the renewal page.
+2. For each server, gather: address, SSH port, the user they log in as (root or one with password-less sudo; required, so ask if it isn't written down rather than guessing root), a name, the provider, and, if written down, when it expires, how often it renews, the price and currency, and the renewal page.
 3. Run `vpsgogo servers` first and skip servers already there.
 4. Show the list as a table and ask which to add. Then add each, and report what was added and what failed and why.
 5. Tell the user that renewal dates and costs show at once, and that for metrics they open each server in VPSGoGo and install monitoring there.
