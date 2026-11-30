@@ -17,6 +17,7 @@ import (
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/format"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/kit"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/theme"
+	"github.com/bubbleptr/vpsgogo/packages/core/fleet"
 	"github.com/bubbleptr/vpsgogo/packages/core/monitoring"
 	"github.com/bubbleptr/vpsgogo/packages/core/renewal"
 	"github.com/egoist/mygo/ui"
@@ -76,8 +77,10 @@ func New(o Options) *Page { return &Page{o: o} }
 func (p *Page) Open(id string) {
 	p.Close()
 	*p = Page{o: p.o, id: id, gen: p.gen, histGen: p.histGen + 1, streamGen: p.streamGen + 1}
-	p.loadHistory()
-	p.stream()
+	if p.monitored() {
+		p.loadHistory()
+		p.stream()
+	}
 }
 
 // Close stops the stream; the shell calls it when the user leaves.
@@ -168,7 +171,11 @@ func (p *Page) View(c *ui.Context) {
 			}
 			ui.Column(c).Gap(4).Children(func() {
 				ui.Text(c, srv.Name).FontSize(kit.Rem(c, 24)).FontWeight(700)
-				kit.Muted(c, fmt.Sprintf("%s:%d · %s", srv.Host, srv.Port, srv.HostKeyFP)).Wrap()
+				where := fmt.Sprintf("%s:%d", srv.Host, srv.Port)
+				if srv.HostKeyFP != "" {
+					where += " · " + srv.HostKeyFP
+				}
+				kit.Muted(c, where).Wrap()
 			})
 			p.metrics(c)
 			p.plan(c)
@@ -177,7 +184,19 @@ func (p *Page) View(c *ui.Context) {
 	})
 }
 
+// monitored reports whether the server runs gogo-agent, which VPSGoGo
+// reads as gogo.
+func (p *Page) monitored() bool {
+	srv, ok := p.o.Store.Server(p.id)
+	return ok && srv.User == fleet.OpsUser
+}
+
 func (p *Page) metrics(c *ui.Context) {
+	if !p.monitored() {
+		ui.Text(c, "Monitoring").FontSize(kit.Rem(c, 17)).FontWeight(700)
+		kit.Muted(c, "Not set up yet, so there are no metrics.").Wrap()
+		return
+	}
 	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, "Monitoring").FontSize(kit.Rem(c, 17)).FontWeight(700).Grow(1)
 		if ui.Tabs(c, &p.rng, Ranges[0].Label, Ranges[1].Label, Ranges[2].Label).Changed() {

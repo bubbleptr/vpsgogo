@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"regexp"
 	"strings"
 	"time"
 
@@ -19,17 +20,35 @@ import (
 // ErrNotFound is returned for a server ID that is not in the fleet.
 var ErrNotFound = errors.New("fleet: server not found")
 
+// OpsUser is the user VPSGoGo creates on a server and logs in as once it
+// is provisioned.
+const OpsUser = "gogo"
+
 // Server is one VPS.
 type Server struct {
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`
 	Host      string    `json:"host"`
 	Port      int       `json:"port"`
-	User      string    `json:"user"` // root until provisioning switches to gogo
-	HostKeyFP string    `json:"hostKeyFp"`
+	User      string    `json:"user"`      // the login user until provisioning switches to gogo
+	HostKeyFP string    `json:"hostKeyFp"` // empty until the user confirms it
 	Provider  string    `json:"provider"`
 	CreatedAt time.Time `json:"createdAt"`
+	// Imported servers were registered by the user's agent (docs/SPEC.md
+	// §4.1.1): VPSGoGo may install monitoring on them but never hardens them.
+	Imported bool `json:"imported"`
 }
+
+// Registration is an existing server the user's agent found and the user
+// confirmed. Registering it stores a record and sends nothing to the server.
+type Registration struct {
+	NewServer
+	// User is who installing monitoring logs in as: root, or a user with
+	// password-less sudo. Empty means root.
+	User string `json:"user"`
+}
+
+var loginUserRE = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
 
 // NewServer is what the user enters to add a server.
 type NewServer struct {
@@ -116,6 +135,54 @@ func (s *Service) Add(ctx context.Context, n NewServer, fingerprint string) (Ser
 		HostKeyFP: fingerprint,
 		Provider:  n.Provider,
 		CreatedAt: s.now().UTC().Truncate(time.Millisecond),
+	}
+	if err := s.repo.Insert(ctx, srv); err != nil {
+		return Server{}, err
+	}
+	return srv, nil
+}
+
+// Register stores an imported server without its host key, which the user
+// confirms when installing monitoring. It refuses an address and port that
+// is already in the fleet, and a name or address that a lookup by name, ID
+// or address would confuse with another server.
+func (s *Service) Register(ctx context.Context, r Registration) (Server, error) {
+	n, err := r.normalize()
+	if err != nil {
+		return Server{}, err
+	}
+	user := strings.TrimSpace(r.User)
+	switch {
+	case user == "":
+		user = "root"
+	case user == OpsUser:
+		return Server{}, fmt.Errorf("fleet: %s is the user VPSGoGo creates; give the user you log in as", OpsUser)
+	case !loginUserRE.MatchString(user):
+		return Server{}, fmt.Errorf("fleet: %q is not a Linux user name", user)
+	}
+	all, err := s.repo.List(ctx)
+	if err != nil {
+		return Server{}, err
+	}
+	for _, o := range all {
+		switch {
+		case strings.EqualFold(o.Host, n.Host) && o.Port == n.Port:
+			return Server{}, fmt.Errorf("fleet: %s:%d is already in VPSGoGo as %s", n.Host, n.Port, o.Name)
+		case strings.EqualFold(o.Name, n.Name), strings.EqualFold(o.Host, n.Name), o.ID == n.Name:
+			return Server{}, fmt.Errorf("fleet: the name %s is taken by server %s (%s); choose another", n.Name, o.Name, o.ID)
+		case strings.EqualFold(o.Name, n.Host):
+			return Server{}, fmt.Errorf("fleet: the address %s is the name of server %s; rename one of them", n.Host, o.Name)
+		}
+	}
+	srv := Server{
+		ID:        newID(),
+		Name:      n.Name,
+		Host:      n.Host,
+		Port:      n.Port,
+		User:      user,
+		Provider:  n.Provider,
+		CreatedAt: s.now().UTC().Truncate(time.Millisecond),
+		Imported:  true,
 	}
 	if err := s.repo.Insert(ctx, srv); err != nil {
 		return Server{}, err

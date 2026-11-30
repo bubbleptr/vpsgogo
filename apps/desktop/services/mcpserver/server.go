@@ -35,6 +35,9 @@ type Source interface {
 	Secrets(ctx context.Context) ([]string, error)
 	// Today is the date in the user's timezone.
 	Today() renewal.Date
+	// Register stores an imported server, and plan with it when not nil
+	// (its ServerID is filled in). Nothing is sent to the server.
+	Register(ctx context.Context, r fleet.Registration, plan *renewal.Subscription) (fleet.Server, error)
 }
 
 // Options configure New.
@@ -53,7 +56,7 @@ func New(o Options) *mcp.Server {
 	}
 	t := &tools{o: o}
 	s := mcp.NewServer(&mcp.Implementation{Name: "vpsgogo", Title: "VPSGoGo", Version: o.Version}, &mcp.ServerOptions{
-		Instructions: "VPSGoGo manages the user's VPS fleet. These tools only read: status, metrics, facts, renewals and VPSGoGo's audit log. Name a server by its name, ID or address.",
+		Instructions: "VPSGoGo manages the user's VPS fleet. The tools read status, metrics, facts, renewals and VPSGoGo's audit log; add_server registers an existing server as a record. No tool changes a server. Name a server by its name, ID or address.",
 	})
 	t.register(s)
 	s.AddReceivingMiddleware(t.guard)

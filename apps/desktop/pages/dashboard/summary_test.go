@@ -11,7 +11,7 @@ import (
 	"github.com/bubbleptr/vpsgogo/packages/core/renewal"
 )
 
-var db = fleet.Server{ID: "srv-2", Name: "db-1", Host: "198.51.100.20", Port: 22}
+var db = fleet.Server{ID: "srv-2", Name: "db-1", Host: "198.51.100.20", Port: 22, User: fleet.OpsUser}
 
 func (g *rig) goOffline(id string) {
 	g.b.FailHistory(id, errors.New("ssh: connect: i/o timeout"))

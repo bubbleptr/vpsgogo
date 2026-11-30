@@ -59,18 +59,21 @@ func (s *shot) reveal(label string) {
 
 func (s *shot) typeInto(label, text string) { s.click(label); s.tt.Type(text) }
 
-// seeded is a fleet of three: web-1 renews in 4 days, db-1 does not answer,
-// vpn-1 has no plan and its disk is nearly full.
+// seeded is a fleet of four: web-1 renews in 4 days, db-1 does not answer,
+// vpn-1 has no plan and its disk is nearly full, and osaka was imported by
+// the user's agent and has no monitoring yet.
 func seeded(b *fake.Backend) {
 	for i, srv := range []fleet.Server{
 		{ID: "srv-1", Name: "web-1", Host: "203.0.113.7", Port: 22, HostKeyFP: "SHA256:Qm9vdGluZyB0aGUgc2VydmVyIGtleQ"},
 		{ID: "srv-2", Name: "db-1", Host: "198.51.100.20", Port: 2222},
 		{ID: "srv-3", Name: "vpn-1", Host: "vpn.example.com", Port: 22},
+		{ID: "srv-4", Name: "osaka", Host: "198.51.100.4", Port: 22, User: "root", Imported: true},
 	} {
 		srv.CreatedAt = now.Add(-time.Duration(i+1) * 24 * time.Hour)
 		b.Seed(srv)
 	}
 	b.SeedPlan(renewal.Subscription{ServerID: "srv-1", ExpiresAt: renewal.Date{Year: 2026, Month: 12, Day: 5}, Cycle: renewal.Monthly, Price: "5.99", Currency: "USD"})
+	b.SeedPlan(renewal.Subscription{ServerID: "srv-4", ExpiresAt: renewal.Date{Year: 2027, Month: 1, Day: 31}, Cycle: renewal.Yearly, Price: "60", Currency: "USD"})
 	b.SeedPlan(renewal.Subscription{ServerID: "srv-2", ExpiresAt: renewal.Date{Year: 2027, Month: 3, Day: 18}, Cycle: renewal.Yearly, Price: "48", Currency: "EUR"})
 	var hist []monitoring.Sample
 	for i := range 60 {
@@ -132,6 +135,11 @@ var scenes = []scene{
 	}},
 	{"server", func(s *shot) {
 		s.click("Open web-1")
+		s.flush()
+	}},
+	{"server-not-set-up", func(s *shot) {
+		s.reveal("Open osaka")
+		s.click("Open osaka")
 		s.flush()
 	}},
 	{"server-remove", func(s *shot) {

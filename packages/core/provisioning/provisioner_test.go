@@ -64,3 +64,25 @@ func TestUnreadableKeyIsNotReplaced(t *testing.T) {
 		t.Fatalf("replaced the stored key %d time(s)", v.sets)
 	}
 }
+
+func TestRunNeverHardensAnImportedServer(t *testing.T) {
+	ctx := context.Background()
+	repo, err := fleet.OpenSQLite(ctx, filepath.Join(t.TempDir(), "fleet.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	fl := fleet.NewService(repo, vault.NewMemory())
+	srv, err := fl.Register(ctx, fleet.Registration{NewServer: fleet.NewServer{Host: "203.0.113.7"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dialed := false
+	p := &Provisioner{Fleet: fl, Dial: func(context.Context, fleet.Server, string, ssh.AuthMethod) (Session, error) {
+		dialed = true
+		return scriptedSession{}, nil
+	}}
+	if err := p.Run(ctx, srv.ID, "pw"); err == nil || dialed {
+		t.Fatalf("err = %v, dialed = %v: an imported server must not be hardened", err, dialed)
+	}
+}

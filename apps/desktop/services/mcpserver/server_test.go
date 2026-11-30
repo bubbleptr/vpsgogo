@@ -37,6 +37,23 @@ type fakeSource struct {
 	sinces    []time.Time
 	vaultDown bool
 	factsFor  []string
+	// registered are the add_server calls that got through.
+	registered []fleet.Registration
+	newPlans   []*renewal.Subscription
+}
+
+func (f *fakeSource) Register(_ context.Context, r fleet.Registration, plan *renewal.Subscription) (fleet.Server, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.registered = append(f.registered, r)
+	f.newPlans = append(f.newPlans, plan)
+	user := r.User
+	if user == "" {
+		user = "root"
+	}
+	s := fleet.Server{ID: fmt.Sprintf("n%d", len(f.registered)), Name: r.Name, Host: r.Host, Port: 22, User: user, Imported: true}
+	f.servers = append(f.servers, s)
+	return s, nil
 }
 
 func (f *fakeSource) Servers(context.Context) ([]fleet.Server, error) { return f.servers, nil }
@@ -151,10 +168,18 @@ func TestToolsTakeNoCommandsOrPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	allowed := []string{"server", "since", "until", "limit"}
+	// add_server only writes a record in VPSGoGo: no command, path or secret.
+	register := []string{"name", "host", "port", "user", "provider", "expires", "cycle", "price", "currency", "renew_url"}
 	var names []string
 	for _, tool := range res.Tools {
 		names = append(names, tool.Name)
-		if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
+		allowed := allowed
+		if tool.Name == "add_server" {
+			allowed = register
+			if tool.Annotations == nil || tool.Annotations.ReadOnlyHint || tool.Annotations.DestructiveHint == nil || *tool.Annotations.DestructiveHint {
+				t.Errorf("add_server annotations %+v: it writes, but destroys nothing", tool.Annotations)
+			}
+		} else if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
 			t.Errorf("%s is not marked read-only", tool.Name)
 		}
 		schema, _ := json.Marshal(tool.InputSchema)
@@ -174,7 +199,7 @@ func TestToolsTakeNoCommandsOrPaths(t *testing.T) {
 		}
 	}
 	slices.Sort(names)
-	want := []string{"audit_log", "list_renewals", "list_servers", "metrics_history", "server_facts", "server_status", "spend_summary"}
+	want := []string{"add_server", "audit_log", "list_renewals", "list_servers", "metrics_history", "server_facts", "server_status", "spend_summary"}
 	if !slices.Equal(names, want) {
 		t.Errorf("tools %v, want %v", names, want)
 	}
@@ -456,5 +481,59 @@ func TestResultWithheldWhenSecretsCannotBeRead(t *testing.T) {
 	res, err := r.cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "list_servers"})
 	if err == nil {
 		t.Errorf("result returned unredacted: %+v", res)
+	}
+}
+
+func TestAddServerRegistersARecord(t *testing.T) {
+	r := newRig(t)
+	var got struct {
+		ID, Name, Status string
+		Imported         bool
+	}
+	r.callJSON(t, "add_server", map[string]any{
+		"name": "osaka", "host": "198.51.100.4", "user": "ubuntu", "provider": "Vultr",
+		"expires": "2027-01-31", "cycle": "yearly", "price": "60", "currency": "USD", "renew_url": "https://my.vultr.com/billing",
+	}, &got)
+	if got.Name != "osaka" || got.Status != NotProvisioned || !got.Imported || got.ID == "" {
+		t.Errorf("result %+v", got)
+	}
+	if len(r.src.registered) != 1 {
+		t.Fatalf("%d registrations", len(r.src.registered))
+	}
+	reg, plan := r.src.registered[0], r.src.newPlans[0]
+	if reg.Host != "198.51.100.4" || reg.User != "ubuntu" || reg.Provider != "Vultr" {
+		t.Errorf("registration %+v", reg)
+	}
+	if plan == nil || plan.ExpiresAt.String() != "2027-01-31" || plan.Cycle != renewal.Yearly || plan.Price != "60" || plan.Currency != "USD" || plan.RenewURL != "https://my.vultr.com/billing" {
+		t.Errorf("plan %+v", plan)
+	}
+
+	r.callJSON(t, "add_server", map[string]any{"host": "198.51.100.5"}, &got)
+	if r.src.newPlans[1] != nil {
+		t.Errorf("a plan without an expiry date: %+v", r.src.newPlans[1])
+	}
+	entries, _ := r.log.List(context.Background(), audit.Query{})
+	if len(entries) != 2 || entries[0].Tool != "add_server" || entries[0].Error != "" {
+		t.Errorf("audit %+v", entries)
+	}
+}
+
+func TestAddServerTakesNoSecretsAndChecksThePlan(t *testing.T) {
+	r := newRig(t)
+	for _, args := range []map[string]any{
+		{"host": "198.51.100.4", "password": "hunter22"},
+		{"host": "198.51.100.4", "private_key": "-----BEGIN OPENSSH PRIVATE KEY-----"},
+		{"host": "198.51.100.4", "cycle": "yearly"}, // a plan needs its expiry date
+		{"host": "198.51.100.4", "expires": "31/01/2027"},
+		{"host": "198.51.100.4", "expires": "2027-01-31", "cycle": "weekly"},
+		{"host": "198.51.100.4", "expires": "2027-01-31", "price": "sixty"},
+		{"name": "osaka"},
+	} {
+		if out, isErr := r.call(t, "add_server", args); !isErr {
+			t.Errorf("%v: accepted: %s", args, out)
+		}
+	}
+	if len(r.src.registered) != 0 {
+		t.Errorf("registered %+v", r.src.registered)
 	}
 }

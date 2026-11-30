@@ -16,7 +16,7 @@ import (
 
 var now = time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 
-var web = fleet.Server{ID: "srv-1", Name: "web-1", Host: "203.0.113.7", Port: 22}
+var web = fleet.Server{ID: "srv-1", Name: "web-1", Host: "203.0.113.7", Port: 22, User: fleet.OpsUser}
 
 type rig struct {
 	t       *testing.T
@@ -307,5 +307,16 @@ func TestDeleteThatDidNotSyncRetriesTheDelete(t *testing.T) {
 	}
 	if g.tt.HasText("wasn't updated") {
 		t.Fatal("the warning stays")
+	}
+}
+
+func TestServerWithoutMonitoringLoadsNoMetrics(t *testing.T) {
+	g := newRig(t, monthly)
+	osaka := fleet.Server{ID: "srv-1", Name: "osaka", Host: "198.51.100.4", Port: 22, User: "root", Imported: true}
+	g.s.Servers = []fleet.Server{osaka}
+	g.open()
+	g.want("osaka", "198.51.100.4:22", "Not set up yet, so there are no metrics.", "Expires 2026-12-15 · monthly · 5.99 USD")
+	if n := g.b.Count("History") + g.b.Count("Stream"); n != 0 {
+		t.Fatalf("%d metric calls for a server without gogo-agent", n)
 	}
 }

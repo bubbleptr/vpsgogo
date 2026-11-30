@@ -8,7 +8,7 @@ Status: early development; most of what follows is the design, not yet built. Se
 
 - **Desktop app** ([mygo](https://github.com/egoist/mygo), native UI in Go) talks to your servers over SSH. Keys and tokens stay in your system keychain.
 - **gogo-agent** runs on each VPS. It opens no ports; it collects metrics and sends alerts and renewal reminders (Telegram, email, webhook, ntfy) even when your computer is off.
-- **MCP server, `vpsgogo` command and Agent Skill** let the agent you already use (Claude Code, Codex, Antigravity, …) read your servers: status, metrics, what runs on them, renewals and costs. It is read-only: VPSGoGo never runs commands for an agent, and every call is logged.
+- **MCP server, `vpsgogo` command and Agent Skill** let the agent you already use (Claude Code, Codex, Antigravity, …) read your servers: status, metrics, what runs on them, renewals and costs. An agent can also register servers you already have. VPSGoGo never runs commands on a server for an agent, and every call is logged.
 
 ## No built-in AI
 

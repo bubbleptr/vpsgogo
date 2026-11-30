@@ -119,6 +119,28 @@ func (a *App) load() {
 	})
 }
 
+// Refresh reloads the fleet and its plans, as after the user's agent
+// registered a server. It may be called from any goroutine.
+func (a *App) Refresh() {
+	b := a.o.Backend
+	a.o.Runner.Go(func(post func(func())) {
+		ctx := context.Background()
+		servers, err := b.Servers(ctx)
+		if err != nil {
+			return // the next refresh or restart catches up
+		}
+		plans, err := b.Plans(ctx)
+		if err != nil {
+			return
+		}
+		post(func() {
+			if a.store.Loaded {
+				a.store.Servers, a.store.Plans = servers, plans
+			}
+		})
+	})
+}
+
 // navigate leaves the current page and shows r.
 func (a *App) navigate(r route) {
 	switch a.route {

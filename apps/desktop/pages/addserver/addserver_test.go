@@ -147,8 +147,8 @@ func TestSkipPlanProvisionsWithoutOne(t *testing.T) {
 	if g.b.Count("SavePlan") != 0 {
 		t.Fatal("saved a plan the user skipped")
 	}
-	if len(g.s.Servers) != 1 || len(g.s.Plans) != 0 {
-		t.Fatalf("store %+v", g.s)
+	if len(g.s.Servers) != 1 || len(g.s.Plans) != 0 || g.s.Servers[0].User != fleet.OpsUser {
+		t.Fatalf("store %+v: the server should be provisioned", g.s)
 	}
 	if g.p.password != "" {
 		t.Fatal("the password stays in state after setup")

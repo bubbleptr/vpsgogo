@@ -73,10 +73,14 @@ func New() *Backend {
 	}
 }
 
-// Seed adds a server as if it were added and provisioned earlier.
+// Seed adds a server as if it were added and provisioned earlier: with no
+// user, its user is gogo.
 func (b *Backend) Seed(s fleet.Server) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if s.User == "" {
+		s.User = fleet.OpsUser
+	}
 	b.servers = append(b.servers, s)
 }
 
@@ -224,6 +228,13 @@ func (b *Backend) Provision(ctx context.Context, id, rootPassword string, progre
 			return err
 		}
 		progress(provisioning.StepResult{Step: step, Changed: true})
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for i := range b.servers {
+		if b.servers[i].ID == id {
+			b.servers[i].User = fleet.OpsUser
+		}
 	}
 	return nil
 }
