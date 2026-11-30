@@ -71,7 +71,11 @@ type Live struct {
 	// sshAuthSock is the ssh-agent's socket.
 	sshAuthSock string
 
-	mu    sync.Mutex // settings.json
+	mu sync.Mutex // settings.json
+	// edit serializes changes of settings.json, from reading it through
+	// writing it, so that saving the settings and finishing onboarding at
+	// once keep both changes.
+	edit  sync.Mutex
 	locks serverLocks
 }
 

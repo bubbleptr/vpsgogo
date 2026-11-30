@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/bubbleptr/vpsgogo/apps/desktop/entities/store"
+	"github.com/bubbleptr/vpsgogo/apps/desktop/features/agentsetup"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/services"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/services/fake"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/async"
@@ -172,7 +173,7 @@ func TestSMTPRecipients(t *testing.T) {
 func TestMCPSwitchShowsTheSetupPromptAndSaves(t *testing.T) {
 	g := newRig(t, services.Settings{RemindHour: 9})
 	const label = "Let my agent use VPSGoGo"
-	prompt := SetupPrompt(executable)
+	prompt := agentsetup.Prompt(executable)
 	if a, ok := g.tt.AccessByRole(ui.RoleSwitch, label); !ok || a.Checked {
 		t.Fatalf("the switch is not there and off: %+v %v", a, ok)
 	}
@@ -190,17 +191,6 @@ func TestMCPSwitchShowsTheSetupPromptAndSaves(t *testing.T) {
 	g.want("Settings saved")
 	if !g.b.SavedSettings().MCP || !g.s.Settings.MCP {
 		t.Fatalf("saved %+v", g.b.SavedSettings())
-	}
-}
-
-// The prompt is all the agent gets: the guide to read and this computer's
-// executable, quoted so that a path with spaces survives being pasted.
-func TestSetupPromptNamesTheGuideAndTheExecutable(t *testing.T) {
-	p := SetupPrompt(executable)
-	for _, want := range []string{SetupGuide, "'" + executable + "'"} {
-		if !strings.Contains(p, want) {
-			t.Errorf("the prompt lacks %q:\n%s", want, p)
-		}
 	}
 }
 
@@ -269,34 +259,18 @@ func TestSaveThatDidNotSyncOffersRetry(t *testing.T) {
 	}
 }
 
-// A copy that runs from the disk image, or one macOS moved aside until it
-// is in Applications, is gone after a restart: no prompt names it.
+// A copy macOS moved aside until it is in Applications is gone after a
+// restart: no prompt names it. agentsetup.Temporary covers disk images.
 func TestNoSetupPromptForATemporaryCopy(t *testing.T) {
-	readOnlyVolume = func(string) bool { return true } // a mounted disk image
-	t.Cleanup(func() { readOnlyVolume = isReadOnlyVolume })
 	for _, exe := range []string{
-		"/Volumes/VPSGoGo/VPSGoGo.app/Contents/MacOS/VPSGoGo",
 		"/private/var/folders/x1/abc/T/AppTranslocation/0A1B/d/VPSGoGo.app/Contents/MacOS/VPSGoGo",
 	} {
 		g := newRig(t, services.Settings{RemindHour: 9, MCP: true})
 		g.p.o.Info.Executable = exe
 		g.tt.Frame()
 		g.want("Move VPSGoGo to Applications")
-		if g.tt.HasText(SetupPrompt(exe)) || g.tt.HasText("Copy prompt") {
+		if g.tt.HasText(agentsetup.Prompt(exe)) || g.tt.HasText("Copy prompt") {
 			t.Errorf("%s: offers a prompt that names a temporary copy", exe)
 		}
-	}
-	if Temporary(executable) {
-		t.Errorf("%s counts as temporary", executable)
-	}
-}
-
-// An app installed on an external drive stays there: it gets a prompt.
-func TestAnAppOnAnotherDriveIsNotTemporary(t *testing.T) {
-	readOnlyVolume = func(string) bool { return false }
-	t.Cleanup(func() { readOnlyVolume = isReadOnlyVolume })
-	exe := "/Volumes/Work/Applications/VPSGoGo.app/Contents/MacOS/VPSGoGo"
-	if Temporary(exe) {
-		t.Fatalf("%s counts as temporary", exe)
 	}
 }

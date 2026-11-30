@@ -1,8 +1,7 @@
 // Package settings is the settings page: the user's timezone and reminder
 // hour, notification channels with a test message each, and the switch for
 // the MCP server with a prompt that has the user's agent set itself up
-// (docs/SPEC.md §4.3, §4.4, §4.5). Secrets go in password inputs and are
-// never shown as text.
+// (docs/SPEC.md §4.3, §4.4, §4.5).
 package settings
 
 import (
@@ -14,6 +13,8 @@ import (
 	"time"
 
 	"github.com/bubbleptr/vpsgogo/apps/desktop/entities/store"
+	"github.com/bubbleptr/vpsgogo/apps/desktop/features/agentsetup"
+	"github.com/bubbleptr/vpsgogo/apps/desktop/features/channelform"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/services"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/async"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/kit"
@@ -21,11 +22,6 @@ import (
 	"github.com/bubbleptr/vpsgogo/packages/core/notify"
 	"github.com/egoist/mygo/ui"
 )
-
-// Types are the channel types, as notify names them.
-var Types = []string{"webhook", "telegram", "ntfy", "smtp"}
-
-var titles = map[string]string{"webhook": "Webhook", "telegram": "Telegram", "ntfy": "ntfy", "smtp": "Email (SMTP)"}
 
 // Options are what the page needs.
 type Options struct {
@@ -35,38 +31,12 @@ type Options struct {
 	Info    services.AppInfo
 }
 
-// channel is one channel being edited.
-type channel struct {
-	cfg    notify.ChannelConfig
-	port   float64 // smtp
-	to     string  // smtp: comma-separated
-	result string
-	failed bool
-}
-
-func (ch *channel) config() notify.ChannelConfig {
-	cfg := ch.cfg
-	if cfg.Type == "smtp" {
-		cfg.Port = int(ch.port)
-		cfg.To = nil
-		for _, a := range strings.Split(ch.to, ",") {
-			if a = strings.TrimSpace(a); a != "" {
-				cfg.To = append(cfg.To, a)
-			}
-		}
-	}
-	return cfg
-}
-
-// SetupGuide is what the setup prompt sends the agent to read.
-const SetupGuide = "https://raw.githubusercontent.com/bubbleptr/vpsgogo/main/docs/agent-setup.md"
-
 // Page is the settings page's state: a draft of the settings until Save.
 type Page struct {
 	o        Options
 	timezone string
 	hour     float64
-	channels []*channel
+	channels []*channelform.Channel
 	mcp      bool
 	newType  string
 	msg      string
@@ -79,7 +49,7 @@ type Page struct {
 }
 
 // New returns the page; Open fills it from the store.
-func New(o Options) *Page { return &Page{o: o, newType: Types[0]} }
+func New(o Options) *Page { return &Page{o: o, newType: channelform.Types[0]} }
 
 // Open starts a draft of the stored settings.
 // While a save is in flight it keeps the draft being saved, which the
@@ -89,13 +59,9 @@ func (p *Page) Open() {
 		return
 	}
 	s := p.o.Store.Settings
-	*p = Page{o: p.o, gen: p.gen + 1, newType: Types[0], timezone: s.Timezone, hour: float64(s.RemindHour), mcp: s.MCP}
+	*p = Page{o: p.o, gen: p.gen + 1, newType: channelform.Types[0], timezone: s.Timezone, hour: float64(s.RemindHour), mcp: s.MCP}
 	for _, cfg := range s.Channels {
-		ch := &channel{cfg: cfg, port: float64(cfg.Port), to: strings.Join(cfg.To, ", ")}
-		if cfg.Type == "smtp" && cfg.Port == 0 {
-			ch.port = 587
-		}
-		p.channels = append(p.channels, ch)
+		p.channels = append(p.channels, channelform.Edit(cfg))
 	}
 }
 
@@ -150,22 +116,16 @@ func (p *Page) channelsView(c *ui.Context) {
 			n = fmt.Sprintf(" #%d", i+1)
 		}
 		kit.Card(c.Key(ch)).Children(func() {
-			ui.Text(c, titles[ch.cfg.Type]+n).FontWeight(700)
-			ui.Form(c, func() { fields(c, ch, n) })
+			ui.Text(c, channelform.Titles[ch.Type()]+n).FontWeight(700)
+			ui.Form(c, func() { ch.Fields(c, n) })
 			ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 				if ui.Button(c, "Send test message"+n).Clicked() {
-					p.test(ch)
+					ch.Test(p.o.Backend, p.o.Runner)
 				}
 				if ui.Button(c, "Remove channel"+n).Clicked() {
 					remove = i
 				}
-				if ch.result != "" {
-					s := theme.Good
-					if ch.failed {
-						s = theme.Bad
-					}
-					ui.Text(c, ch.result).TextColor(theme.Text(c, s)).Wrap()
-				}
+				ch.Result(c)
 			})
 		})
 	}
@@ -173,62 +133,10 @@ func (p *Page) channelsView(c *ui.Context) {
 		p.channels = slices.Delete(p.channels, remove, remove+1)
 	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Select(c, &p.newType, Types).Label("Channel type")
+		ui.Select(c, &p.newType, channelform.Types).Label("Channel type")
 		if ui.Button(c, "Add channel").Clicked() {
-			ch := &channel{cfg: notify.ChannelConfig{Type: p.newType}}
-			if p.newType == "smtp" {
-				ch.port = 587
-			}
-			p.channels = append(p.channels, ch)
+			p.channels = append(p.channels, channelform.Edit(notify.ChannelConfig{Type: p.newType}))
 		}
-	})
-}
-
-// fields builds a channel's inputs; n tells apart those of several.
-func fields(c *ui.Context, ch *channel, n string) {
-	secret := func(label string, v *string) {
-		ui.Field(c, label+n, func() { ui.TextInput(c, v).Password() })
-	}
-	plain := func(label string, v *string) {
-		ui.Field(c, label+n, func() { ui.TextInput(c, v) })
-	}
-	switch ch.cfg.Type {
-	case "webhook":
-		secret("Webhook URL", &ch.cfg.URL) // its path is often the secret
-	case "telegram":
-		secret("Bot token", &ch.cfg.Token)
-		plain("Chat ID", &ch.cfg.ChatID)
-	case "ntfy":
-		secret("ntfy URL", &ch.cfg.URL)
-		secret("ntfy token", &ch.cfg.Token)
-	case "smtp":
-		plain("SMTP host", &ch.cfg.Host)
-		ui.Field(c, "SMTP port"+n, func() { ui.NumberInput(c, &ch.port, 1, 65535, 1) })
-		plain("SMTP username", &ch.cfg.Username)
-		secret("SMTP password", &ch.cfg.Password)
-		plain("From address", &ch.cfg.From)
-		plain("To addresses", &ch.to)
-	}
-	ui.Field(c, "Private CA (PEM)"+n, func() { ui.TextArea(c, &ch.cfg.CA) }).
-		Description("Only for a self-hosted endpoint whose certificate your own CA signed.")
-}
-
-func (p *Page) test(ch *channel) {
-	cfg := ch.config()
-	ch.result, ch.failed = "Sending…", false
-	if err := (notify.Config{Channels: []notify.ChannelConfig{cfg}}).Validate(); err != nil {
-		ch.result, ch.failed = err.Error(), true
-		return
-	}
-	p.o.Runner.Go(func(post func(func())) {
-		err := p.o.Backend.TestChannel(context.Background(), cfg)
-		post(func() {
-			if err != nil {
-				ch.result, ch.failed = err.Error(), true
-				return
-			}
-			ch.result = "Test message sent"
-		})
 	})
 }
 
@@ -236,58 +144,14 @@ func (p *Page) mcpView(c *ui.Context) {
 	ui.Text(c, "Agents (MCP)").FontSize(kit.Rem(c, 17)).FontWeight(700)
 	kit.Card(c).Children(func() {
 		ui.Form(c, func() {
-			ui.Field(c, "Let my agent use VPSGoGo", func() { ui.Switch(c, &p.mcp) }).
-				Description("Your agent sees what its tools return, such as server status and command output, and may send it to its model provider. VPSGoGo removes secrets first. It can also add servers to VPSGoGo, but never changes a server.")
+			ui.Field(c, agentsetup.SwitchLabel, func() { ui.Switch(c, &p.mcp) }).
+				Description(agentsetup.Disclosure)
 		})
-		if !p.mcp {
-			return
+		if p.mcp {
+			ui.Divider(c)
+			agentsetup.PromptView(c, p.o.Info.Executable)
 		}
-		exe := p.o.Info.Executable
-		if exe == "" {
-			kit.Muted(c, "The setup prompt is unavailable: VPSGoGo could not find its own executable.").Wrap()
-			return
-		}
-		if Temporary(exe) {
-			kit.Muted(c, "Move VPSGoGo to Applications and open it from there to set up your agent. This copy runs from a temporary place that is gone after a restart.").Wrap()
-			return
-		}
-		prompt := SetupPrompt(exe)
-		ui.Divider(c)
-		ui.Text(c, "Set up your agent").FontWeight(600)
-		kit.Muted(c, "Paste this into Claude Code, Codex, Antigravity, Cursor or any other agent. It reads the setup guide, then adds VPSGoGo and the vpsgogo command, asking you before it changes anything.").Wrap()
-		ui.Text(c, prompt).Selectable().Wrap()
-		ui.Row(c).Children(func() {
-			if ui.Button(c, "Copy prompt").Clicked() {
-				c.WriteClipboard(prompt)
-			}
-		})
 	})
-}
-
-// SetupPrompt is what the user gives their agent: the guide to follow and
-// the one thing it cannot know, where this app's executable is.
-func SetupPrompt(exe string) string {
-	return "Set up VPSGoGo for me. It is an app on this computer that manages my VPS servers and lets agents like you read them.\n\n" +
-		"Follow the steps in " + SetupGuide + "\n\n" +
-		"VPSGoGo's executable on this computer is:\n" + shellQuote(exe) + "\n\n" +
-		"Ask me before you change any configuration file, and tell me what you set up when you are done."
-}
-
-// Temporary reports whether exe runs from where it will not stay: a
-// mounted disk image, which is read-only, or the copy macOS runs until the
-// app is moved (App Translocation). An app on another drive under
-// /Volumes stays.
-func Temporary(exe string) bool {
-	return strings.Contains(exe, "/AppTranslocation/") ||
-		strings.HasPrefix(exe, "/Volumes/") && readOnlyVolume(exe)
-}
-
-// readOnlyVolume is isReadOnlyVolume; tests replace it.
-var readOnlyVolume = isReadOnlyVolume
-
-// shellQuote quotes a path for the shell, whatever characters it holds.
-func shellQuote(path string) string {
-	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
 }
 
 func (p *Page) save() {
@@ -301,7 +165,7 @@ func (p *Page) save() {
 	}
 	s := services.Settings{Timezone: tz, RemindHour: int(p.hour), MCP: p.mcp}
 	for _, ch := range p.channels {
-		s.Channels = append(s.Channels, ch.config())
+		s.Channels = append(s.Channels, ch.Config())
 	}
 	if err := (notify.Config{Channels: s.Channels}).Validate(); err != nil {
 		p.err = err.Error()

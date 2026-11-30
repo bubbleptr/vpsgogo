@@ -12,6 +12,7 @@ import (
 	"github.com/bubbleptr/vpsgogo/apps/desktop/pages/renewals"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/pages/server"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/pages/settings"
+	"github.com/bubbleptr/vpsgogo/apps/desktop/pages/welcome"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/services"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/async"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/theme"
@@ -47,12 +48,17 @@ type App struct {
 	// stale is set by a refresh that came before the first load landed;
 	// the load may hold an older fleet, so it refreshes again.
 	stale bool
+	// welcoming shows the first-run wizard instead of the pages. The first
+	// load decides it, and only the wizard ends it: servers the user's
+	// agent imports during the wizard do not.
+	welcoming bool
 
 	dashboard *dashboard.Page
 	add       *addserver.Page
 	server    *server.Page
 	renewals  *renewals.Page
 	settings  *settings.Page
+	welcome   *welcome.Page
 }
 
 // New returns the app and starts loading its data.
@@ -77,6 +83,15 @@ func New(o Options) *App {
 	})
 	a.renewals = renewals.New(renewals.Options{Backend: o.Backend, Runner: o.Runner, Store: &a.store, Today: a.today})
 	a.settings = settings.New(settings.Options{Backend: o.Backend, Runner: o.Runner, Store: &a.store, Info: o.Info})
+	a.welcome = welcome.New(welcome.Options{Backend: o.Backend, Runner: o.Runner, Store: &a.store, Info: o.Info,
+		OnDone: func(add bool) {
+			a.welcoming = false
+			if add {
+				a.navigate(routeAdd)
+			} else {
+				a.navigate(routeDashboard)
+			}
+		}})
 	a.load()
 	return a
 }
@@ -112,9 +127,18 @@ func (a *App) load() {
 			post(func() { a.loading, a.loadErr = false, err.Error() })
 			return
 		}
+		onboarded, err := b.Onboarded(ctx)
+		if err != nil {
+			post(func() { a.loading, a.loadErr = false, err.Error() })
+			return
+		}
 		post(func() {
 			a.loading = false
 			a.store = store.Store{Loaded: true, Servers: servers, Plans: plans, Settings: s}
+			if !onboarded && !a.welcoming {
+				a.welcoming = true
+				a.welcome.Open()
+			}
 			if a.stale {
 				a.stale = false
 				a.Refresh()
@@ -184,6 +208,10 @@ var navIDs = map[route]string{routeDashboard: "dashboard", routeRenewals: "renew
 
 // View builds the window's content: the sidebar, and the page beside it.
 func (a *App) View(c *ui.Context) {
+	if a.welcoming && a.store.Loaded {
+		a.welcome.View(c)
+		return
+	}
 	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
 		selected := navIDs[a.route]
 		nav := ui.Sidebar(c, &selected, func() {

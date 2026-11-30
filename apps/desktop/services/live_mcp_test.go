@@ -126,6 +126,9 @@ func TestSaveSettingsSyncsWhenMCPCannotStart(t *testing.T) {
 	}
 	defer l.Close()
 	provisioned(t, l, addServer(t, l, "tokyo"))
+	if err := l.FinishOnboarding(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 
 	err = l.SaveSettings(context.Background(), Settings{RemindHour: 9, MCP: true})
 	if err == nil || !strings.Contains(err.Error(), "MCP") {
@@ -136,6 +139,9 @@ func TestSaveSettingsSyncsWhenMCPCannotStart(t *testing.T) {
 	}
 	if s, _ := l.Settings(context.Background()); s.MCP {
 		t.Error("MCP is stored as on although it did not start")
+	}
+	if st, _ := l.storedSettings(); !st.Onboarded {
+		t.Error("the failed MCP start undid finishing onboarding")
 	}
 }
 
