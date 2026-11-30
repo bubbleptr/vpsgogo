@@ -119,10 +119,12 @@ var scenes = []scene{
 	{"welcome-notify", func(s *shot) { s.click("Skip") }},
 	{"welcome-server", func(s *shot) {
 		s.click("Skip")
+		s.reveal("Skip")
 		s.click("Skip")
 	}},
 	{"welcome-imported", func(s *shot) {
 		s.click("Skip")
+		s.reveal("Skip")
 		s.click("Skip")
 	}},
 	{"dashboard-large-text", func(s *shot) {
@@ -156,6 +158,7 @@ var scenes = []scene{
 		s.flush()
 	}},
 	{"server", func(s *shot) {
+		s.reveal("Open web-1")
 		s.click("Open web-1")
 		s.flush()
 	}},
@@ -182,6 +185,7 @@ var scenes = []scene{
 		s.flush()
 	}},
 	{"server-remove", func(s *shot) {
+		s.reveal("Open web-1")
 		s.click("Open web-1")
 		s.flush()
 		s.reveal("Remove server")
@@ -212,6 +216,7 @@ var scenes = []scene{
 		s.click("Skip") // setup waits for the runner
 	}},
 	{"server-plan", func(s *shot) {
+		s.reveal("Open web-1")
 		s.click("Open web-1")
 		s.flush()
 		s.reveal("Remove server")
@@ -277,6 +282,7 @@ func render(t *testing.T, sc scene, dark bool, w, h int) *image.RGBA {
 		Info: services.AppInfo{Version: "0.5.0", OS: "darwin", Arch: "arm64",
 			Executable: "/Applications/VPSGoGo.app/Contents/MacOS/VPSGoGo"}})
 	s.tt = ui.NewTesterWith(a.View, w, h, ui.TesterOptions{Dark: dark})
+	s.tt.SetTitleBar(macBar) // as the window, which has no title bar
 	s.tt.SetScale(2)
 	s.flush()
 	s.flush() // the dashboard's first polls
