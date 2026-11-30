@@ -5,6 +5,8 @@ package dashboard
 import (
 	"context"
 	"fmt"
+	"net"
+	"strconv"
 	"strings"
 	"time"
 
@@ -64,6 +66,8 @@ type status struct {
 type Page struct {
 	o      Options
 	status map[string]*status
+	stats  grid
+	cards  grid
 }
 
 // New returns the page over o's backend.
@@ -124,10 +128,8 @@ func (p *Page) fleet(c *ui.Context) {
 	p.poll(c, servers)
 	ui.Column(c).Gap(16).Children(func() {
 		p.summary(c, servers)
-		ui.Row(c).Wrap().Gap(12).AlignItems(ui.Stretch).Children(func() {
-			for _, s := range servers {
-				p.card(c.Key(s.ID), s)
-			}
+		p.cards.view(c, 280, len(servers), func(i int) {
+			p.card(c.Key(servers[i].ID), servers[i])
 		})
 	})
 }
@@ -275,23 +277,26 @@ func (p *Page) summary(c *ui.Context, servers []fleet.Server) {
 	from, to := plan.Month(p.o.Today())
 	spend := plan.Amounts(renewal.Spend(p.o.Store.Plans, from, to))
 
-	ui.Row(c).Wrap().Gap(12).AlignItems(ui.Stretch).Children(func() {
-		stat(c, "Servers", count(len(servers), "server", "servers"), strings.Join(counts, " · "), theme.Good, false)
-		value, color := "None firing", theme.Good
-		if len(firing) > 0 {
-			value, color = fmt.Sprintf("%d firing", len(firing)), theme.Bad
-		}
-		stat(c, "Alerts", value, strings.Join(firing, ", "), color, len(firing) > 0)
-		value, color = "None", theme.Good
-		if len(due) > 0 {
-			value, color = count(len(due), "plan", "plans"), theme.Warn
-		}
-		stat(c, "Renew within 7 days", value, strings.Join(due, ", "), color, len(due) > 0)
-		if spend == "" {
-			spend = "Nothing due"
-		}
-		stat(c, "Spend this month", spend, "", theme.Good, false)
-	})
+	alerts, alertColor := "None firing", theme.Good
+	if len(firing) > 0 {
+		alerts, alertColor = fmt.Sprintf("%d firing", len(firing)), theme.Bad
+	}
+	renew, renewColor := "None", theme.Good
+	if len(due) > 0 {
+		renew, renewColor = count(len(due), "plan", "plans"), theme.Warn
+	}
+	if spend == "" {
+		spend = "Nothing due"
+	}
+	stats := []func(){
+		func() {
+			stat(c, "Servers", count(len(servers), "server", "servers"), strings.Join(counts, " · "), theme.Good, false)
+		},
+		func() { stat(c, "Alerts", alerts, strings.Join(firing, ", "), alertColor, len(firing) > 0) },
+		func() { stat(c, "Renew within 7 days", renew, strings.Join(due, ", "), renewColor, len(due) > 0) },
+		func() { stat(c, "Spend this month", spend, "", theme.Good, false) },
+	}
+	p.stats.view(c, 200, len(stats), func(i int) { stats[i]() })
 }
 
 func count(n int, one, many string) string {
@@ -304,7 +309,7 @@ func count(n int, one, many string) string {
 // stat is one summary card: what it counts, the figure, and what makes it
 // up. The figure takes the status color only when it needs attention.
 func stat(c *ui.Context, caption, value, detail string, s theme.Status, attention bool) {
-	kit.Card(c).Width(kit.Rem(c, 200)).Grow(1).Gap(4).Children(func() {
+	kit.Card(c).Gap(4).Children(func() {
 		kit.Muted(c, caption).FontSize(kit.Rem(c, 12)).FontWeight(600)
 		v := ui.Text(c, value).FontSize(kit.Rem(c, 20)).FontWeight(700)
 		if attention {
@@ -319,7 +324,7 @@ func stat(c *ui.Context, caption, value, detail string, s theme.Status, attentio
 func (p *Page) card(c *ui.Context, s fleet.Server) {
 	st := p.statusOf(s.ID)
 	monitored := s.User == fleet.OpsUser
-	kit.Card(c).Width(kit.Rem(c, 280)).Grow(1).Children(func() {
+	kit.Card(c).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, s.Name).FontSize(kit.Rem(c, 15)).FontWeight(700).Grow(1).Shrink(1)
 			switch {
@@ -333,10 +338,9 @@ func (p *Page) card(c *ui.Context, s fleet.Server) {
 				theme.Label(c, color, label)
 			}
 		})
-		kit.Muted(c, fmt.Sprintf("%s:%d", s.Host, s.Port))
+		kit.Muted(c, hostLine(s))
 		switch {
-		case !monitored:
-			kit.Muted(c, "Monitoring is not set up")
+		case !monitored: // the label says so
 		case st.latest == nil:
 			kit.Muted(c, "No samples yet")
 		default:
@@ -353,6 +357,51 @@ func (p *Page) card(c *ui.Context, s fleet.Server) {
 				p.o.OnOpen(s.ID)
 			}
 		})
+	})
+}
+
+// hostLine is the server's provider and address, with the port only where
+// it is not SSH's own.
+func hostLine(s fleet.Server) string {
+	addr := s.Host
+	if s.Port != 0 && s.Port != 22 {
+		addr = net.JoinHostPort(s.Host, strconv.Itoa(s.Port))
+	}
+	if s.Provider != "" {
+		return s.Provider + " · " + addr
+	}
+	return addr
+}
+
+// grid lays out tiles in equal columns: as many as fit tiles least rem
+// wide, and no more than there are tiles. The columns follow the width the
+// grid had in the last frame; where that changed, the next frame lays them
+// out again.
+type grid struct {
+	h       ui.Handle
+	w       float32 // the width the columns were counted from
+	window  float32 // the window's width then
+	counted bool    // w is a frame's, not the zero before the first
+}
+
+func (g *grid) view(c *ui.Context, least float32, n int, tile func(i int)) {
+	const gap = 12
+	// The grid's width is the last frame's; a window that has since
+	// changed size asks for one more frame to count it again.
+	w := g.h.Bounds(c).W
+	window, _ := c.Size()
+	if !g.counted || w != g.w || window != g.window {
+		g.w, g.window, g.counted = w, window, true
+		c.AnimationFrame()
+	}
+	cols := n
+	if w > 0 {
+		cols = int((w + gap) / (kit.Rem(c, least) + gap))
+	}
+	ui.Grid(c).Columns(max(min(cols, n), 1)).Gap(gap).Bind(&g.h).Children(func() {
+		for i := range n {
+			tile(i)
+		}
 	})
 }
 
