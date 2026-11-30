@@ -18,7 +18,7 @@ type Entry struct {
 	Tool     string    // e.g. "server_facts"
 	Args     string    // the call's arguments as JSON, already redacted by the caller
 	Client   string    // the MCP client's name, e.g. "claude-code"
-	Decision string    // "read-only" for now; later "allowed", "denied", ...
+	Decision string    // "read-only"; for add_server "registered" or "refused"
 	Error    string    // empty on success
 	Bytes    int       // size of the result returned to the client
 }

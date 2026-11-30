@@ -44,6 +44,9 @@ type App struct {
 	route   route
 	loading bool
 	loadErr string
+	// stale is set by a refresh that came before the first load landed;
+	// the load may hold an older fleet, so it refreshes again.
+	stale bool
 
 	dashboard *dashboard.Page
 	add       *addserver.Page
@@ -112,6 +115,10 @@ func (a *App) load() {
 		post(func() {
 			a.loading = false
 			a.store = store.Store{Loaded: true, Servers: servers, Plans: plans, Settings: s}
+			if a.stale {
+				a.stale = false
+				a.Refresh()
+			}
 			if a.route == routeSettings {
 				a.settings.Open() // its draft was taken from nothing
 			}
@@ -134,9 +141,11 @@ func (a *App) Refresh() {
 			return
 		}
 		post(func() {
-			if a.store.Loaded {
-				a.store.Servers, a.store.Plans = servers, plans
+			if !a.store.Loaded {
+				a.stale = true
+				return
 			}
+			a.store.Servers, a.store.Plans = servers, plans
 		})
 	})
 }

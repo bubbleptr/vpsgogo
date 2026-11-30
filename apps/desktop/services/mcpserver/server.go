@@ -89,6 +89,9 @@ func (t *tools) guard(next mcp.MethodHandler) mcp.MethodHandler {
 		if info := call.Session.InitializeParams(); info != nil && info.ClientInfo != nil {
 			entry.Client = info.ClientInfo.Name
 		}
+		if call.Params.Name == "add_server" {
+			entry.Decision = "refused" // until it registers a server
+		}
 		entry.Server, entry.ServerID = t.serverOf(ctx, call.Params.Arguments)
 		entry.Server = red.Redact(entry.Server) // an unknown name is the caller's text
 		switch {
@@ -100,6 +103,13 @@ func (t *tools) guard(next mcp.MethodHandler) mcp.MethodHandler {
 				entry.Error = text(out)
 			}
 			entry.Bytes = len(text(out))
+			if call.Params.Name == "add_server" && !out.IsError {
+				// The server it made: the log finds the call under it.
+				var made struct{ ID, Name string }
+				if json.Unmarshal([]byte(text(out)), &made) == nil {
+					entry.ServerID, entry.Server, entry.Decision = made.ID, made.Name, "registered"
+				}
+			}
 		}
 		if _, aerr := t.o.Audit.Append(ctx, entry); aerr != nil {
 			return nil, fmt.Errorf("vpsgogo: could not write the audit log, so the result is withheld: %w", aerr)

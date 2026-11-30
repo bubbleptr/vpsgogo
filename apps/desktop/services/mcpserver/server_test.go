@@ -497,6 +497,7 @@ func TestAddServerRegistersARecord(t *testing.T) {
 	if got.Name != "osaka" || got.Status != NotProvisioned || !got.Imported || got.ID == "" {
 		t.Errorf("result %+v", got)
 	}
+	osaka := got.ID
 	if len(r.src.registered) != 1 {
 		t.Fatalf("%d registrations", len(r.src.registered))
 	}
@@ -515,6 +516,11 @@ func TestAddServerRegistersARecord(t *testing.T) {
 	entries, _ := r.log.List(context.Background(), audit.Query{})
 	if len(entries) != 2 || entries[0].Tool != "add_server" || entries[0].Error != "" {
 		t.Errorf("audit %+v", entries)
+	}
+	// The log finds a registration under the server it made.
+	mine, _ := r.log.List(context.Background(), audit.Query{ServerID: osaka})
+	if len(mine) != 1 || mine[0].Server != "osaka" || mine[0].Decision != "registered" {
+		t.Errorf("audit for %s: %+v", osaka, mine)
 	}
 }
 

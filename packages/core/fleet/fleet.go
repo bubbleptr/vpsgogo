@@ -12,6 +12,7 @@ import (
 	"net"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/bubbleptr/vpsgogo/packages/core/vault"
@@ -65,7 +66,9 @@ func (n NewServer) normalize() (NewServer, error) {
 	if n.Host == "" {
 		return n, errors.New("fleet: host is required")
 	}
-	if net.ParseIP(n.Host) == nil && !isHostname(n.Host) {
+	if ip := net.ParseIP(n.Host); ip != nil {
+		n.Host = ip.String() // one spelling per address: 2001:db8::1
+	} else if !isHostname(n.Host) {
 		return n, fmt.Errorf("fleet: %q is not an IP address or host name", n.Host)
 	}
 	if n.Port == 0 {
@@ -78,6 +81,15 @@ func (n NewServer) normalize() (NewServer, error) {
 		n.Name = n.Host
 	}
 	return n, nil
+}
+
+// sameHost compares IP addresses by value, whatever their spelling, and
+// host names ignoring case.
+func sameHost(a, b string) bool {
+	if ia, ib := net.ParseIP(a), net.ParseIP(b); ia != nil && ib != nil {
+		return ia.Equal(ib)
+	}
+	return strings.EqualFold(a, b)
 }
 
 func isHostname(h string) bool {
@@ -111,6 +123,9 @@ type Service struct {
 	repo  Repository
 	vault vault.Vault
 	now   func() time.Time
+	// register makes Register's duplicate check and insert one step:
+	// agents may register from several sessions at once.
+	register sync.Mutex
 }
 
 func NewService(repo Repository, v vault.Vault) *Service {
@@ -160,13 +175,15 @@ func (s *Service) Register(ctx context.Context, r Registration) (Server, error) 
 	case !loginUserRE.MatchString(user):
 		return Server{}, fmt.Errorf("fleet: %q is not a Linux user name", user)
 	}
+	s.register.Lock()
+	defer s.register.Unlock()
 	all, err := s.repo.List(ctx)
 	if err != nil {
 		return Server{}, err
 	}
 	for _, o := range all {
 		switch {
-		case strings.EqualFold(o.Host, n.Host) && o.Port == n.Port:
+		case sameHost(o.Host, n.Host) && o.Port == n.Port:
 			return Server{}, fmt.Errorf("fleet: %s:%d is already in VPSGoGo as %s", n.Host, n.Port, o.Name)
 		case strings.EqualFold(o.Name, n.Name), strings.EqualFold(o.Host, n.Name), o.ID == n.Name:
 			return Server{}, fmt.Errorf("fleet: the name %s is taken by server %s (%s); choose another", n.Name, o.Name, o.ID)

@@ -2,8 +2,11 @@ package fleet
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/egoist/mygo/plugins/sqlite"
@@ -109,5 +112,41 @@ func TestOpenSQLiteAddsImportedToAnOldDatabase(t *testing.T) {
 		if err != nil || s.Imported || s.User != "gogo" {
 			t.Fatalf("%+v %v", s, err)
 		}
+	}
+}
+
+func TestRegisterAtOnceKeepsOne(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := newService(t)
+	var wg sync.WaitGroup
+	var ok atomic.Int32
+	for i := range 8 {
+		wg.Go(func() {
+			if _, err := svc.Register(ctx, Registration{NewServer: NewServer{Name: fmt.Sprintf("s%d", i), Host: "203.0.113.7"}}); err == nil {
+				ok.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if list, _ := svc.List(ctx); ok.Load() != 1 || len(list) != 1 {
+		t.Fatalf("%d registrations succeeded, %d servers stored", ok.Load(), len(list))
+	}
+}
+
+func TestRegisterComparesIPAddressesNotSpellings(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := newService(t)
+	// Stored before addresses were normalized, in a long spelling.
+	if err := svc.repo.Insert(ctx, Server{ID: "old", Name: "old", Host: "2001:0db8::0001", Port: 22, User: "root"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range []string{"2001:db8::1", "2001:0DB8:0:0:0:0:0:1"} {
+		if _, err := svc.Register(ctx, Registration{NewServer: NewServer{Name: "new", Host: h}}); err == nil {
+			t.Errorf("registered %s again", h)
+		}
+	}
+	s, err := svc.Register(ctx, Registration{NewServer: NewServer{Host: "2001:0db8::0002"}})
+	if err != nil || s.Host != "2001:db8::2" {
+		t.Fatalf("%+v %v: want the address stored in its short form", s, err)
 	}
 }
