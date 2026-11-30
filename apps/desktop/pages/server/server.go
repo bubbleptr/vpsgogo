@@ -178,11 +178,7 @@ func (p *Page) View(c *ui.Context) {
 			}
 			ui.Column(c).Gap(4).Children(func() {
 				ui.Text(c, srv.Name).FontSize(kit.Rem(c, 24)).FontWeight(700)
-				where := fmt.Sprintf("%s:%d", srv.Host, srv.Port)
-				if srv.HostKeyFP != "" {
-					where += " · " + srv.HostKeyFP
-				}
-				kit.Muted(c, where).Wrap()
+				kit.Muted(c, format.Where(srv.Provider, srv.Host, srv.Port)).Wrap()
 			})
 			if srv.User == fleet.OpsUser {
 				p.metrics(c)
@@ -316,14 +312,15 @@ func (p *Page) chart(c *ui.Context, readout string, y chart.Linear, key func(), 
 		xs[0] = 1
 	}
 	t := c.Theme()
-	kit.Card(c).Children(func() {
+	kit.Card(c).Gap(16).Children(func() {
+		// The readout heads the card, and the plot takes its whole width.
 		ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-			ui.Column(c).Width(220).Gap(6).Children(func() {
-				ui.Text(c, readout).FontWeight(600).Wrap()
-				if key != nil {
-					key()
-				}
-			})
+			ui.Text(c, readout).FontWeight(600).Wrap()
+			if key != nil {
+				key()
+			}
+		})
+		{
 			axes := chart.Axes{Left: ticks, Label: func(_ chart.Side, tk chart.Tick) {
 				kit.Muted(c, tk.Label).FontSize(kit.Rem(c, 11)).NoWrap()
 			}}
@@ -347,8 +344,8 @@ func (p *Page) chart(c *ui.Context, readout string, y chart.Linear, key func(), 
 						pt.StrokePath(chart.Line(r, xs, ys, chart.CurveLinear), 2, l.color)
 					}
 				})
-			}).Label(readout).Height(120).Gap(6).Width(300).Grow(1)
-		})
+			}).Label(readout).Height(120).Gap(6)
+		}
 	})
 }
 
@@ -484,6 +481,11 @@ func (p *Page) deletePlan() {
 func (p *Page) remove(c *ui.Context, srv fleet.Server) {
 	name := srv.Name
 	ui.Divider(c)
+	// The key the server proved itself with, for checking against the
+	// provider's console; rarely needed, so at the end.
+	if srv.HostKeyFP != "" {
+		kit.Muted(c, "Host key "+srv.HostKeyFP).FontSize(kit.Rem(c, 12)).Wrap()
+	}
 	if kit.DangerButton(c, "Remove server").AlignSelf(ui.Start).Clicked() {
 		p.confirming = true
 	}

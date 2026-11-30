@@ -36,7 +36,7 @@ func (p *Page) notMonitored(c *ui.Context, srv fleet.Server) {
 	in := p.inst
 	switch {
 	case in == nil:
-		if ui.Button(c, "Install monitoring").AlignSelf(ui.Start).Clicked() {
+		if kit.GlassButton(c, "Install monitoring").AlignSelf(ui.Start).Clicked() {
 			p.probe(srv)
 		}
 	case in.agentErr != nil:

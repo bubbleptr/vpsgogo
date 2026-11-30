@@ -5,7 +5,6 @@ package dashboard
 import (
 	"context"
 	"fmt"
-	"net"
 	"strconv"
 	"strings"
 	"time"
@@ -40,10 +39,8 @@ const (
 // and a poll to spare.
 var Lookback = monitoring.DefaultRules().CPUFor + PollEvery
 
-// Options are what the page needs. Without a Backend the page shows only
-// the app info, as the standalone page of main.go does.
+// Options are what the page needs.
 type Options struct {
-	Info    services.AppInfo
 	Backend services.Backend
 	Runner  async.Runner
 	Store   *store.Store
@@ -89,7 +86,7 @@ func (p *Page) Opened() {
 func (p *Page) View(c *ui.Context) {
 	ui.Column(c).Fill().Padding(24).Gap(16).Children(func() {
 		ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "VPSGoGo").FontSize(kit.Rem(c, 24)).FontWeight(700).Grow(1)
+			ui.Text(c, "Dashboard").FontSize(kit.Rem(c, 24)).FontWeight(700).Grow(1)
 			if n := p.waiting(); n > 0 && p.o.OnInstall != nil {
 				label := "Install monitoring on 1 server"
 				if n > 1 {
@@ -108,7 +105,6 @@ func (p *Page) View(c *ui.Context) {
 		ui.Scroll(c).Grow(1).Children(func() {
 			p.fleet(c)
 		})
-		kit.Muted(c, fmt.Sprintf("v%s · %s/%s", p.o.Info.Version, p.o.Info.OS, p.o.Info.Arch)).FontSize(kit.Rem(c, 12))
 	})
 }
 
@@ -221,11 +217,11 @@ func (p *Page) start(id string, st *status) {
 func (st *status) state() (theme.Status, string) {
 	switch {
 	case st.fails >= OfflineAfter:
-		return theme.Idle, "offline"
+		return theme.Idle, "Offline"
 	case st.ok:
-		return theme.Good, "online"
+		return theme.Good, "Online"
 	}
-	return theme.Idle, "unknown"
+	return theme.Idle, "Unknown"
 }
 
 // firing is the alerts the server's recent samples breach under the
@@ -280,9 +276,9 @@ func (p *Page) summary(c *ui.Context, servers []fleet.Server) {
 		st := p.statusOf(s.ID)
 		_, label := st.state()
 		switch label {
-		case "online":
+		case "Online":
 			online++
-		case "offline":
+		case "Offline":
 			offline++
 		}
 		if len(st.firing()) > 0 {
@@ -318,7 +314,7 @@ func (p *Page) summary(c *ui.Context, servers []fleet.Server) {
 	}
 	stats := []func(){
 		func() {
-			stat(c, "Servers", count(len(servers), "server", "servers"), strings.Join(counts, " · "), theme.Good, false)
+			stat(c, "Servers", strconv.Itoa(len(servers)), strings.Join(counts, " · "), theme.Good, false)
 		},
 		func() { stat(c, "Alerts", alerts, strings.Join(firing, ", "), alertColor, len(firing) > 0) },
 		func() { stat(c, "Renew within 7 days", renew, strings.Join(due, ", "), renewColor, len(due) > 0) },
@@ -337,22 +333,20 @@ func count(n int, one, many string) string {
 // stat is one summary card: what it counts, the figure, and what makes it
 // up. The figure takes the status color only when it needs attention.
 func stat(c *ui.Context, caption, value, detail string, s theme.Status, attention bool) {
-	kit.Card(c).Gap(4).Children(func() {
-		kit.Muted(c, caption).FontSize(kit.Rem(c, 12)).FontWeight(600)
-		v := ui.Text(c, value).FontSize(kit.Rem(c, 20)).FontWeight(700)
-		if attention {
-			v.TextColor(theme.Text(c, s))
-		}
-		if detail != "" {
-			kit.Muted(c, detail).Wrap()
-		}
-	})
+	v := kit.Stat(c, caption, value, detail)
+	if attention {
+		v.TextColor(theme.Text(c, s))
+	}
 }
 
 func (p *Page) card(c *ui.Context, s fleet.Server) {
 	st := p.statusOf(s.ID)
 	monitored := s.User == fleet.OpsUser
-	kit.Card(c).Children(func() {
+	card := kit.CardButton(c, "Open "+s.Name)
+	if card.Clicked() && p.o.OnOpen != nil {
+		p.o.OnOpen(s.ID)
+	}
+	card.Children(func() {
 		ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, s.Name).FontSize(kit.Rem(c, 15)).FontWeight(700).Grow(1).Shrink(1)
 			switch {
@@ -363,13 +357,17 @@ func (p *Page) card(c *ui.Context, s fleet.Server) {
 				for _, a := range st.firing() {
 					theme.Label(c, theme.Bad, a)
 				}
-			}
-			if monitored {
+				// Online is the usual state: a dot says it, quietly, so
+				// that labels stand out where something is wrong.
 				color, label := st.state()
-				theme.Label(c, color, label)
+				if color == theme.Good {
+					ui.Box(c).Size(8, 8).Radius(4).Background(theme.Text(c, color)).Label(label)
+				} else {
+					theme.Label(c, color, label)
+				}
 			}
 		})
-		kit.Muted(c, hostLine(s))
+		kit.Muted(c, format.Where(s.Provider, s.Host, s.Port))
 		switch {
 		case !monitored: // the label says so
 		case st.latest == nil:
@@ -383,25 +381,8 @@ func (p *Page) card(c *ui.Context, s fleet.Server) {
 			} else {
 				kit.Muted(c, "No plan")
 			}
-			ui.Spacer(c)
-			if p.o.OnOpen != nil && ui.Button(c, "Open "+s.Name).Clicked() {
-				p.o.OnOpen(s.ID)
-			}
 		})
 	})
-}
-
-// hostLine is the server's provider and address, with the port only where
-// it is not SSH's own.
-func hostLine(s fleet.Server) string {
-	addr := s.Host
-	if s.Port != 0 && s.Port != 22 {
-		addr = net.JoinHostPort(s.Host, strconv.Itoa(s.Port))
-	}
-	if s.Provider != "" {
-		return s.Provider + " · " + addr
-	}
-	return addr
 }
 
 // grid lays out tiles in equal columns: as many as fit tiles least rem

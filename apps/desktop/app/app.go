@@ -74,7 +74,7 @@ func New(o Options) *App {
 	}
 	a := &App{o: o}
 	a.dashboard = dashboard.New(dashboard.Options{
-		Info: o.Info, Backend: o.Backend, Runner: o.Runner, Store: &a.store,
+		Backend: o.Backend, Runner: o.Runner, Store: &a.store,
 		Now: o.Now, Today: a.today,
 		OnAdd:     func() { a.navigate(routeAdd) },
 		OnOpen:    a.openServer,

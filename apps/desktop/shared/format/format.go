@@ -1,7 +1,11 @@
 // Package format writes sizes and rates for people.
 package format
 
-import "fmt"
+import (
+	"fmt"
+	"net"
+	"strconv"
+)
 
 // Bytes writes n in binary units, as "1.5 GB".
 func Bytes(n uint64) string {
@@ -31,4 +35,17 @@ func Percent(used, total uint64) float64 {
 		return 0
 	}
 	return float64(used) / float64(total) * 100
+}
+
+// Where is a server's provider and address, as "DMIT · 198.51.100.4", with
+// the port only where it is not SSH's own.
+func Where(provider, host string, port int) string {
+	addr := host
+	if port != 0 && port != 22 {
+		addr = net.JoinHostPort(host, strconv.Itoa(port))
+	}
+	if provider != "" {
+		return provider + " · " + addr
+	}
+	return addr
 }

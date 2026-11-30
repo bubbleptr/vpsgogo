@@ -23,7 +23,7 @@ func TestFollowsTheDesktopTextSize(t *testing.T) {
 	tt.Frame()
 	heights := func() map[string]float32 {
 		out := map[string]float32{}
-		for _, s := range []string{"VPSGoGo", "4 servers", "Servers", "Vultr · 203.0.113.7"} {
+		for _, s := range []string{"Spend this month", "5.99 USD", "Servers", "Vultr · 203.0.113.7"} {
 			box, ok := tt.Find(s)
 			if !ok {
 				t.Fatalf("no %q among %q", s, tt.Texts())

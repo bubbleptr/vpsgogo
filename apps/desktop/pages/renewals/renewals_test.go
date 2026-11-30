@@ -59,7 +59,7 @@ func sub(id string, y int, m, d int, cycle renewal.Cycle, price, cur string) ren
 
 func TestNoPlans(t *testing.T) {
 	g := newRig(t)
-	g.want("No plans yet", "December 2026", "This month: nothing due")
+	g.want("No plans yet", "December 2026", "Spend this month", "Nothing due")
 }
 
 func TestListsPlansByDaysLeftWithSpend(t *testing.T) {
@@ -69,7 +69,7 @@ func TestListsPlansByDaysLeftWithSpend(t *testing.T) {
 		sub("srv-3", 2027, 3, 1, renewal.Monthly, "2", "USD"),
 	)
 	g.want("db-1", "2 days left", "web-1", "19 days left", "vpn-1",
-		"This month: 50 EUR · 5.99 USD", "This year: 50 EUR · 5.99 USD")
+		"Spend this month", "Spend this year", "50 EUR · 5.99 USD")
 	texts := g.tt.Texts()
 	db, web, vpn := slices.Index(texts, "db-1"), slices.Index(texts, "web-1"), slices.Index(texts, "vpn-1")
 	if !(db < web && web < vpn) {
