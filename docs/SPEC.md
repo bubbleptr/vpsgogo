@@ -149,7 +149,7 @@ Go：仓库根一个 module（`github.com/bubbleptr/vpsgogo`），所以 `go bui
 
 已经在跑业务的服务器，不走上面的完整流水线。
 
-- **登记**：由用户的 agent 完成。它按 setup 指南向用户要资料所在的位置，读出服务器，列给用户确认，再逐台执行 `vpsgogo add`（MCP 工具 `add_server`，§4.5.1）。登记只写 VPSGoGo 的本地数据：名称、地址、端口、登录用户、厂商、标签，以及到期日、周期、价格、币种、续费链接。**不接受密码或私钥**；同一地址与端口已存在时报错，不覆盖。到期日等也可以之后在 App 里手动改。
+- **登记**：由用户的 agent 完成。它按 setup 指南向用户要资料所在的位置，读出服务器，列给用户确认，再逐台执行 `vpsgogo add`（MCP 工具 `add_server`，§4.5.1）。登记只写 VPSGoGo 的本地数据：名称、地址、端口、登录用户、厂商、标签，以及到期日、周期、价格、币种、续费链接。**登录用户必填**，没有默认值：之后安装监控以它登录，App 里改不了，所以 agent 要从用户的资料里读出或问用户，不能猜 root。登记前，agent 按 setup 指南用 ssh-agent 里的密钥试登录并检查免密 sudo，把结果一并列给用户确认；登录被拒的先查清用户名或密钥再登记，只缺 sudo 的可以照常登记（续费功能照常可用）。**不接受密码或私钥**；同一地址与端口已存在时报错，不覆盖。到期日等也可以之后在 App 里手动改。
 - **未接入**：登记后状态为「未接入」。花费统计、续费日历和仪表盘上的到期倒计时照常可用；但续费提醒是服务器上的 `gogo-agent` 推送的，未接入的服务器**收不到推送提醒**，只能在 App 里看到倒计时。
 - **安装监控**（可选，只在 App 里由用户点）：确认主机指纹后，以登记的登录用户经本机 ssh-agent（`SSH_AUTH_SOCK`）登录，该用户须是 root 或能免密 sudo；VPSGoGo 只请 ssh-agent 签名，不读私钥文件，也不转发 ssh-agent。然后只跑 §4.1 的第 2、3、4、7 步（探测、生成密钥、创建 `gogo`、安装 agent），**跳过第 5、6 步**（SSH 加固、防火墙与 fail2ban），不改服务器原有的登录方式与端口。确认框写明会复制通知渠道的 token 到这台服务器（§4.4）。
 - **加固**：导入的服务器 VPSGoGo 不做加固，由用户和其 agent 决定。
@@ -189,7 +189,7 @@ App 不内置 agent。用户用自己信任的 agent（Claude Code、Codex 等�
   - `server_facts(server)`：系统版本、架构、内存与磁盘、监听端口、运行中的 systemd 服务与容器、ufw 规则。
   - `list_renewals`、`spend_summary`：订阅、到期日、月度/年度花费。
   - `audit_log(server?, since?, limit?)`：agent 经 MCP 的调用记录（加固等 App 自身操作暂未写入）。
-- **登记工具**：`add_server(name, host, port?, user?, provider?, tags?, expires?, cycle?, price?, currency?, renew_url?)`：只写 VPSGoGo 本地数据，不连服务器（§4.1.1）。没有其他写工具。
+- **登记工具**：`add_server(name, host, user, port?, provider?, tags?, expires?, cycle?, price?, currency?, renew_url?)`：只写 VPSGoGo 本地数据，不连服务器（§4.1.1）。没有其他写工具。
 - **返回给 agent 之前**：输出先脱敏（§5.1）。脱敏后仍超过 64 KiB 的结果不返回，改为错误，提示 agent 缩小范围；`metrics_history` 按时间分桶（每桶给出平均值与最大值），保证一周的数据也在上限内。
 - **审计**：每次调用写入审计日志：时间、服务器、工具、参数摘要、MCP 客户端名称、结果（成功、出错或因脱敏失败而扣下）与返回字节数。
 

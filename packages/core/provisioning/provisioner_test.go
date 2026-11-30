@@ -73,7 +73,7 @@ func TestRunNeverHardensAnImportedServer(t *testing.T) {
 	}
 	defer repo.Close()
 	fl := fleet.NewService(repo, vault.NewMemory())
-	srv, err := fl.Register(ctx, fleet.Registration{NewServer: fleet.NewServer{Host: "203.0.113.7"}})
+	srv, err := fl.Register(ctx, fleet.Registration{NewServer: fleet.NewServer{Host: "203.0.113.7"}, User: "root"})
 	if err != nil {
 		t.Fatal(err)
 	}

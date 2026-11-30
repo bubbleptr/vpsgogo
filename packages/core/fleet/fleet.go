@@ -170,7 +170,7 @@ func (s *Service) Register(ctx context.Context, r Registration) (Server, error) 
 	user := strings.TrimSpace(r.User)
 	switch {
 	case user == "":
-		user = "root"
+		return Server{}, errors.New("fleet: give the user you log in to this server as: root, or a user with password-less sudo. Installing monitoring logs in as it. Ask the user or read it from where they keep their servers; don't guess")
 	case user == OpsUser:
 		return Server{}, fmt.Errorf("fleet: %s is the user VPSGoGo creates; give the user you log in as", OpsUser)
 	case !loginUserRE.MatchString(user):

@@ -50,7 +50,7 @@ var commands = []command{
 		flags: []string{"server", "since"}, intFlags: []string{"limit"}},
 	{name: "add", tool: "add_server", summary: "Register an existing server, with its renewal plan if known; nothing is sent to it",
 		flags:    []string{"host", "name", "user", "provider", "expires", "cycle", "price", "currency", "renew-url"},
-		required: []string{"host"}, intFlags: []string{"port"}},
+		required: []string{"host", "user"}, intFlags: []string{"port"}},
 }
 
 // IsCommand reports whether the app's executable should run name as a

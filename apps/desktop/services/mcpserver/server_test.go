@@ -509,7 +509,7 @@ func TestAddServerRegistersARecord(t *testing.T) {
 		t.Errorf("plan %+v", plan)
 	}
 
-	r.callJSON(t, "add_server", map[string]any{"host": "198.51.100.5"}, &got)
+	r.callJSON(t, "add_server", map[string]any{"host": "198.51.100.5", "user": "root"}, &got)
 	if r.src.newPlans[1] != nil {
 		t.Errorf("a plan without an expiry date: %+v", r.src.newPlans[1])
 	}
@@ -527,13 +527,13 @@ func TestAddServerRegistersARecord(t *testing.T) {
 func TestAddServerTakesNoSecretsAndChecksThePlan(t *testing.T) {
 	r := newRig(t)
 	for _, args := range []map[string]any{
-		{"host": "198.51.100.4", "password": "hunter22"},
-		{"host": "198.51.100.4", "private_key": "-----BEGIN OPENSSH PRIVATE KEY-----"},
-		{"host": "198.51.100.4", "cycle": "yearly"}, // a plan needs its expiry date
-		{"host": "198.51.100.4", "expires": "31/01/2027"},
-		{"host": "198.51.100.4", "expires": "2027-01-31", "cycle": "weekly"},
-		{"host": "198.51.100.4", "expires": "2027-01-31", "price": "sixty"},
-		{"name": "osaka"},
+		{"host": "198.51.100.4", "user": "root", "password": "hunter22"},
+		{"host": "198.51.100.4", "user": "root", "private_key": "-----BEGIN OPENSSH PRIVATE KEY-----"},
+		{"host": "198.51.100.4", "user": "root", "cycle": "yearly"}, // a plan needs its expiry date
+		{"host": "198.51.100.4", "user": "root", "expires": "31/01/2027"},
+		{"host": "198.51.100.4", "user": "root", "expires": "2027-01-31", "cycle": "weekly"},
+		{"host": "198.51.100.4", "user": "root", "expires": "2027-01-31", "price": "sixty"},
+		{"name": "osaka", "user": "root"},
 	} {
 		if out, isErr := r.call(t, "add_server", args); !isErr {
 			t.Errorf("%v: accepted: %s", args, out)

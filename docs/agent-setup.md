@@ -96,23 +96,11 @@ Ask the user whether they already have servers that are not in VPSGoGo yet. If n
 1. Ask where they keep notes on them: a folder, a file, `~/.ssh/config`. Read only what they point you to.
 2. For each server, gather what you can:
    - address and SSH port;
-   - the user they log in as: root, or a user with password-less sudo;
+   - **the user they log in as**: root, or a user with password-less sudo. It is required, and the app can't change it later: VPSGoGo installs monitoring by logging in as this user. Read it from their notes. In `~/.ssh/config` it is the `User` of the server's `Host` entry; `ssh -G <alias>` prints the `user` and `hostname` ssh would use. If it isn't written down, ask the user. Don't guess `root`;
    - a name and the provider;
    - if written down, when the current period ends, how often it renews (monthly, quarterly, yearly or once), the price and currency, and the renewal page (https).
 3. Run `'<exe>' servers` and leave out servers already listed.
-4. Show the user the list as a table and ask which to add. Add nothing they did not confirm.
-5. Add each confirmed server:
-
-   ```sh
-   '<exe>' add --host 203.0.113.7 --name tokyo --user root --provider Vultr \
-     --expires 2027-01-31 --cycle yearly --price 60 --currency USD --renew-url https://my.vultr.com/billing
-   ```
-
-   Or call the `add_server` tool with the same fields (`renew_url` for `--renew-url`). Leave out what you don't know; `--expires` and `--cycle` go together. Never pass a password or a private key: VPSGoGo takes none.
-
-Adding only stores a record. VPSGoGo does not connect to the server. Renewal dates and costs show at once. For metrics, the user opens the server in VPSGoGo and clicks to install monitoring; you can't do that for them.
-
-6. Check that monitoring can be installed on the servers you added. The user installs it by clicking in VPSGoGo, which then logs in as the registered user **only with the keys in the user's ssh-agent** (`SSH_AUTH_SOCK`). It never reads key files or `~/.ssh/config`, so a server the user reaches with `ssh <alias>` may still fail in VPSGoGo. Ask the user before you connect to their servers. These checks change nothing.
+4. Check that monitoring can be installed, before anything is added. The user installs it later by clicking in VPSGoGo, which logs in as that user **only with the keys in the user's ssh-agent** (`SSH_AUTH_SOCK`). It never reads key files or `~/.ssh/config`, so a server the user reaches with `ssh <alias>` may still fail in VPSGoGo. Ask the user before you connect to their servers. These checks change nothing.
 
    First, see whether the ssh-agent holds a key:
 
@@ -122,18 +110,27 @@ Adding only stores a record. VPSGoGo does not connect to the server. Renewal dat
 
    If it says the agent has no identities, stop and tell the user. They should load the key they use for these servers themselves, since it may ask for a passphrase you can't type: `ssh-add ~/.ssh/<key>`. On macOS, `--apple-use-keychain` keeps the passphrase in the keychain, and after a restart `ssh-add --apple-load-keychain` loads the key again. Check again once they have done it.
 
-   Then, for each server you added, log in the way VPSGoGo will: the registered user, host and port, with the agent's keys only and without the user's SSH config (`-F /dev/null`). Use `true` for root and `sudo -n true` for any other user:
+   Then, for each server, log in the way VPSGoGo will: the user, host and port you gathered, with the agent's keys only and without the user's SSH config (`-F /dev/null`). Use `true` for root and `sudo -n true` for any other user:
 
    ```sh
    ssh -F /dev/null -o BatchMode=yes -o IdentityFile=none -p 22 ubuntu@203.0.113.7 'sudo -n true'
    ```
 
-   - Exit code 0: ready. Tell the user to click **Install monitoring** on that server in VPSGoGo.
-   - `Permission denied (publickey)`: none of the agent's keys logs in as that user. The user loads the right key with `ssh-add`.
-   - `sudo: a password is required`, or `sudo: command not found` for a user who isn't root: installing needs root or password-less sudo for that user. Tell the user. Don't change sudo on the server yourself.
+   - Exit code 0: ready.
+   - `Permission denied (publickey)`: none of the agent's keys logs in as that user. Either the user name is wrong or the key isn't loaded. Sort it out with the user before you add the server, since the user can't be changed afterwards.
+   - `sudo: a password is required`, or `sudo: command not found` for a user who isn't root: installing monitoring needs root or password-less sudo for that user. The server can still be added for its renewals; tell the user monitoring needs sudo first. Don't change sudo on the server yourself.
    - `Host key verification failed`: the host is not in `~/.ssh/known_hosts`. Tell the user. Don't accept the key for them. VPSGoGo shows the fingerprint for them to confirm anyway.
+5. Show the user the list as a table, with the login user and the result of the check for each, and ask which to add. Add nothing they did not confirm.
+6. Add each confirmed server:
 
-   Report the result for each server in your table.
+   ```sh
+   '<exe>' add --host 203.0.113.7 --name tokyo --user ubuntu --provider Vultr \
+     --expires 2027-01-31 --cycle yearly --price 60 --currency USD --renew-url https://my.vultr.com/billing
+   ```
+
+   Or call the `add_server` tool with the same fields (`renew_url` for `--renew-url`). `--host` and `--user` are required. Leave out what you don't know of the rest; `--expires` and `--cycle` go together. Never pass a password or a private key: VPSGoGo takes none.
+
+Adding only stores a record. VPSGoGo does not connect to the server. Renewal dates and costs show at once. For metrics, the user installs monitoring in VPSGoGo; you can't do that for them. Tell them which servers are ready for it.
 
 ## 6. Try it and report
 

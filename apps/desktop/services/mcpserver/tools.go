@@ -70,7 +70,7 @@ type addArgs struct {
 	Name     string `json:"name,omitempty" jsonschema:"what to call the server; default its address. Must differ from other servers' names and addresses"`
 	Host     string `json:"host" jsonschema:"the server's IP address or host name"`
 	Port     int    `json:"port,omitempty" jsonschema:"its SSH port; default 22"`
-	User     string `json:"user,omitempty" jsonschema:"who the user logs in as over SSH: root, or a user with password-less sudo; default root. Installing monitoring later logs in as this user"`
+	User     string `json:"user" jsonschema:"who the user logs in as over SSH: root, or a user with password-less sudo. Installing monitoring later logs in as this user, so ask the user or read it from their notes or ~/.ssh/config; don't guess"`
 	Provider string `json:"provider,omitempty" jsonschema:"who the server is rented from, such as Vultr"`
 	Expires  string `json:"expires,omitempty" jsonschema:"when the current period ends, as YYYY-MM-DD; with cycle, this adds a renewal plan"`
 	Cycle    string `json:"cycle,omitempty" jsonschema:"how often it renews: monthly, quarterly, yearly or once; needed with expires"`
