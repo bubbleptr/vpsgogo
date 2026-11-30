@@ -10,6 +10,7 @@ import (
 	"github.com/bubbleptr/vpsgogo/apps/desktop/entities/store"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/pages/addserver"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/pages/dashboard"
+	"github.com/bubbleptr/vpsgogo/apps/desktop/pages/install"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/pages/renewals"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/pages/server"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/pages/settings"
@@ -37,6 +38,7 @@ const (
 	routeSettings
 	routeServer
 	routeAdd
+	routeInstall
 )
 
 // App is the shell's state.
@@ -62,6 +64,7 @@ type App struct {
 	renewals  *renewals.Page
 	settings  *settings.Page
 	welcome   *welcome.Page
+	install   *install.Page
 }
 
 // New returns the app and starts loading its data.
@@ -73,8 +76,9 @@ func New(o Options) *App {
 	a.dashboard = dashboard.New(dashboard.Options{
 		Info: o.Info, Backend: o.Backend, Runner: o.Runner, Store: &a.store,
 		Now: o.Now, Today: a.today,
-		OnAdd:  func() { a.navigate(routeAdd) },
-		OnOpen: a.openServer,
+		OnAdd:     func() { a.navigate(routeAdd) },
+		OnOpen:    a.openServer,
+		OnInstall: func() { a.navigate(routeInstall) },
 	})
 	a.add = addserver.New(addserver.Options{
 		Backend: o.Backend, Runner: o.Runner, Store: &a.store, Today: a.today,
@@ -84,6 +88,9 @@ func New(o Options) *App {
 		Backend: o.Backend, Runner: o.Runner, Store: &a.store, Now: o.Now, Today: a.today,
 		OnRemoved: func() { a.navigate(routeDashboard) },
 	})
+	a.install = install.New(install.Options{Backend: o.Backend, Runner: o.Runner, Store: &a.store,
+		OnCancel:    func() { a.navigate(routeDashboard) },
+		OnInstalled: func(id string) { a.server.Installed(id) }})
 	a.renewals = renewals.New(renewals.Options{Backend: o.Backend, Runner: o.Runner, Store: &a.store, Today: a.today})
 	a.settings = settings.New(settings.Options{Backend: o.Backend, Runner: o.Runner, Store: &a.store, Info: o.Info})
 	a.welcome = welcome.New(welcome.Options{Backend: o.Backend, Runner: o.Runner, Store: &a.store, Info: o.Info,
@@ -195,6 +202,10 @@ func (a *App) navigate(r route) {
 	case routeSettings:
 		if a.route != routeSettings {
 			a.settings.Open()
+		}
+	case routeInstall:
+		if a.route != routeInstall {
+			a.install.Open()
 		}
 	}
 	a.route = r
@@ -326,5 +337,7 @@ func (a *App) page(c *ui.Context) {
 		a.server.View(c)
 	case routeAdd:
 		a.add.View(c)
+	case routeInstall:
+		a.install.View(c)
 	}
 }

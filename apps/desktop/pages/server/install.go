@@ -2,15 +2,13 @@ package server
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"runtime"
 
+	"github.com/bubbleptr/vpsgogo/apps/desktop/features/installmonitoring"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/kit"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/theme"
 	"github.com/bubbleptr/vpsgogo/packages/core/fleet"
 	"github.com/bubbleptr/vpsgogo/packages/core/provisioning"
-	"github.com/bubbleptr/vpsgogo/packages/core/sshx"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -42,7 +40,13 @@ func (p *Page) notMonitored(c *ui.Context, srv fleet.Server) {
 			p.probe(srv)
 		}
 	case in.agentErr != nil:
-		p.agentHelp(c, srv, in.agentErr)
+		check, cancel := installmonitoring.AgentHelp(c, in.agentErr, srv.User, srv.Name)
+		if cancel {
+			p.inst = nil
+		}
+		if check {
+			p.probe(srv)
+		}
 	case in.fingerprint == "":
 		if in.busy {
 			kit.Muted(c, "Connecting…")
@@ -131,13 +135,7 @@ func (p *Page) runInstall(id string) {
 				srv.User, srv.HostKeyFP = fleet.OpsUser, fp
 				p.o.Store.PutServer(srv)
 			}
-			// The page may have been left and opened again since: a page
-			// showing this server starts its metrics either way.
-			if p.shown && p.id == id && p.cancel == nil {
-				p.inst = nil
-				p.loadHistory()
-				p.stream()
-			}
+			p.Installed(id)
 		})
 	})
 }
@@ -157,7 +155,7 @@ func (p *Page) installProgress(c *ui.Context, srv fleet.Server) {
 		}
 	})
 	if !in.busy && in.err != "" {
-		if fix := installFix(in.failure, srv); fix != "" {
+		if fix := installmonitoring.Fix(in.failure, srv); fix != "" {
 			ui.Text(c, fix).TextColor(theme.Text(c, theme.Bad)).Wrap()
 			kit.Muted(c, in.err).FontSize(kit.Rem(c, 12)).Wrap().Selectable()
 		} else {
@@ -169,47 +167,13 @@ func (p *Page) installProgress(c *ui.Context, srv fleet.Server) {
 	}
 }
 
-// agentHelp says how to give the ssh-agent a key to log in with.
-func (p *Page) agentHelp(c *ui.Context, srv fleet.Server, err error) {
-	t := c.Theme()
-	if errors.Is(err, sshx.ErrAgentEmpty) {
-		ui.Text(c, "Your ssh-agent holds no keys").FontWeight(600)
-		kit.Muted(c, fmt.Sprintf("VPSGoGo logs in as %s with a key in your ssh-agent and never reads your key files. In Terminal, load the key you use for %s, then check again:", srv.User, srv.Name)).Wrap()
-	} else {
-		ui.Text(c, "VPSGoGo can't reach your ssh-agent").FontWeight(600)
-		kit.Muted(c, err.Error()).Wrap()
-		kit.Muted(c, fmt.Sprintf("VPSGoGo logs in as %s with a key in your ssh-agent. Start one, load the key you use for %s, and open VPSGoGo again:", srv.User, srv.Name)).Wrap()
+// Installed starts the metrics of server id, which monitoring was just
+// installed on, if the page shows it: after its own install, which the page
+// may have been left and opened again since, or after the batch install.
+func (p *Page) Installed(id string) {
+	if p.shown && p.id == id && p.cancel == nil {
+		p.inst = nil
+		p.loadHistory()
+		p.stream()
 	}
-	const cmd = "ssh-add ~/.ssh/<your key>"
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, cmd).Font("monospace").Padding(8, 12).Radius(8).Background(t.Surface).Selectable()
-		if ui.Button(c, "Copy").Clicked() {
-			c.WriteClipboard(cmd)
-		}
-	})
-	if runtime.GOOS == "darwin" {
-		kit.Muted(c, "With --apple-use-keychain, macOS keeps its passphrase. After a restart, ssh-add --apple-load-keychain loads the key again.").FontSize(kit.Rem(c, 12)).Wrap()
-	}
-	ui.Row(c).Gap(8).Children(func() {
-		if ui.Button(c, "Cancel").Clicked() {
-			p.inst = nil
-		}
-		if ui.PrimaryButton(c, "Check again").Clicked() {
-			p.probe(srv)
-		}
-	})
-}
-
-// installFix says what to change after an install the server refused, or
-// "" when the error says it best.
-func installFix(err error, srv fleet.Server) string {
-	switch {
-	case errors.Is(err, sshx.ErrAgentEmpty):
-		return "Your ssh-agent holds no keys anymore. Load the key you use for this server with ssh-add, then retry."
-	case errors.Is(err, provisioning.ErrLoginRefused):
-		return fmt.Sprintf("None of the keys in your ssh-agent logs in as %s@%s. Load the key you use for this server with ssh-add, then retry.", srv.User, srv.Host)
-	case errors.Is(err, provisioning.ErrNoSudo):
-		return fmt.Sprintf("%s needs password-less sudo to install monitoring: VPSGoGo runs its steps with sudo -n. Allow it on the server, then retry.", srv.User)
-	}
-	return ""
 }
