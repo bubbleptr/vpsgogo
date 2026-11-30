@@ -2,6 +2,7 @@ package provisioning
 
 import (
 	"context"
+	"errors"
 	"io"
 	"path/filepath"
 	"strings"
@@ -22,6 +23,7 @@ type existingServer struct {
 	users   []string // who logged in, in order
 	failing string   // a command containing this exits 1
 	noSudo  bool     // sudo asks for a password
+	refuse  string   // sshd refuses this user's login
 }
 
 type existingSession struct {
@@ -63,6 +65,9 @@ func (s *existingServer) dial(_ context.Context, _ fleet.Server, user string, _ 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.users = append(s.users, user)
+	if user == s.refuse {
+		return nil, errors.New("ssh: handshake failed: ssh: unable to authenticate, attempted methods [none publickey], no supported methods remain")
+	}
 	return existingSession{s: s, user: user}, nil
 }
 
@@ -181,6 +186,25 @@ func TestInstallMonitoringRefuses(t *testing.T) {
 			}
 			if got, _ := fl.Get(ctx, srv.ID); got.User == OpsUser {
 				t.Error("switched to gogo")
+			}
+		})
+	}
+}
+
+// Only a refused login as the server's own user is the user's keys to fix:
+// a refused gogo login is the server's sshd keeping gogo out.
+func TestRefusedLoginNamesWhoseKeys(t *testing.T) {
+	ctx := context.Background()
+	for _, c := range []struct {
+		refuse string
+		yours  bool
+	}{{"ubuntu", true}, {OpsUser, false}} {
+		t.Run(c.refuse, func(t *testing.T) {
+			fl, srv := importedFleet(t, "ubuntu", "SHA256:x")
+			p := &Provisioner{Fleet: fl, Dial: (&existingServer{refuse: c.refuse}).dial, Agent: install}
+			err := p.InstallMonitoring(ctx, srv.ID, ssh.Password("unused"))
+			if err == nil || errors.Is(err, ErrLoginRefused) != c.yours {
+				t.Fatalf("err = %v, ErrLoginRefused %v, want %v", err, errors.Is(err, ErrLoginRefused), c.yours)
 			}
 		})
 	}

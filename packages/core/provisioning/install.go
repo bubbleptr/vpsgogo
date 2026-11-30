@@ -5,8 +5,17 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/bubbleptr/vpsgogo/packages/core/sshx"
 	"golang.org/x/crypto/ssh"
 )
+
+// ErrNoSudo means the user an imported server logs in as is neither root
+// nor allowed password-less sudo, which installing monitoring needs.
+var ErrNoSudo = errors.New("provisioning: the login user needs password-less sudo")
+
+// ErrLoginRefused means the server refused the login as its own user with
+// the keys VPSGoGo was given: the user's ssh-agent holds none it accepts.
+var ErrLoginRefused = errors.New("provisioning: the server refused the login")
 
 // monitoringPackages is all InstallMonitoring may install: gogo's sudo.
 var monitoringPackages = []string{"sudo"}
@@ -54,6 +63,9 @@ func (p *Provisioner) InstallMonitoring(ctx context.Context, id string, auth ssh
 		auth = opsAuth
 	}
 	first, err := p.dial(ctx, srv, srv.User, auth)
+	if sshx.IsAuthError(err) {
+		return fmt.Errorf("%w as %s: %v", ErrLoginRefused, srv.User, err)
+	}
 	if err != nil {
 		return fmt.Errorf("provisioning: connect as %s: %w", srv.User, err)
 	}
@@ -61,7 +73,7 @@ func (p *Provisioner) InstallMonitoring(ctx context.Context, id string, auth ssh
 	h := &remote{s: first, root: srv.User == "root", log: log}
 	if !h.root {
 		if _, err := h.run(ctx, "true"); err != nil {
-			return fmt.Errorf("provisioning: %s needs password-less sudo to install monitoring: %w", srv.User, err)
+			return fmt.Errorf("%w (%s): %v", ErrNoSudo, srv.User, err)
 		}
 	}
 

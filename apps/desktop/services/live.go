@@ -185,6 +185,14 @@ func (e *SyncError) Unwrap() error { return e.Err }
 
 func (l *Live) Servers(ctx context.Context) ([]fleet.Server, error) { return l.fleet.List(ctx) }
 
+func (l *Live) CheckSSHAgent(ctx context.Context) error {
+	_, closer, err := sshx.AgentAuth(ctx, l.sshAuthSock)
+	if err != nil {
+		return err
+	}
+	return closer.Close()
+}
+
 func (l *Live) Probe(ctx context.Context, host string, port int) (string, error) {
 	return sshx.Probe(ctx, host, port)
 }

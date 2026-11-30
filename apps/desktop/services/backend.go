@@ -17,6 +17,10 @@ import (
 type Backend interface {
 	// Servers lists the fleet, oldest first.
 	Servers(ctx context.Context) ([]fleet.Server, error)
+	// CheckSSHAgent reports whether the ssh-agent that logs in to imported
+	// servers answers and holds a key: sshx.ErrNoAgent or ErrAgentEmpty if
+	// not. It does not connect to any server.
+	CheckSSHAgent(ctx context.Context) error
 	// Probe connects to host:port and returns its host key fingerprint, for
 	// the user to confirm before anything else is sent.
 	Probe(ctx context.Context, host string, port int) (fingerprint string, err error)
