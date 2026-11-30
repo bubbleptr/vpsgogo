@@ -385,3 +385,20 @@ func TestFirstRunWizardShowsTheStoredMCPSwitch(t *testing.T) {
 		t.Fatalf("the switch shows off although MCP is on: %+v", s)
 	}
 }
+
+// The sidebar lists the fleet: a server opens from it on any page.
+func TestSidebarOpensAServer(t *testing.T) {
+	w := &walk{t: t, b: fake.New(), r: &async.Manual{}}
+	w.b.Seed(fleet.Server{ID: "srv-1", Name: "web-1", Host: "203.0.113.7", Port: 22})
+	w.b.Seed(fleet.Server{ID: "srv-2", Name: "db-1", Host: "198.51.100.20", Port: 2222})
+	a := New(Options{Backend: w.b, Runner: w.r, Now: func() time.Time { return now }})
+	w.tt = ui.NewTester(a.View, 1280, 1000)
+	w.flush()
+	w.click("Settings") // a page that names no server, so the sidebar's is the only one
+	w.click("db-1")
+	w.flush()
+	w.want("198.51.100.20:2222")
+	w.click("web-1")
+	w.flush()
+	w.want("203.0.113.7:22")
+}
