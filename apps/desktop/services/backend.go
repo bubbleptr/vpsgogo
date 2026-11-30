@@ -53,10 +53,6 @@ type Backend interface {
 	SaveSettings(ctx context.Context, s Settings) error
 	// TestChannel sends a test message through one channel.
 	TestChannel(ctx context.Context, ch notify.ChannelConfig) error
-
-	// InstallCLI links `vpsgogo` in the user's bin directory to this app
-	// and returns the link's path.
-	InstallCLI(ctx context.Context) (string, error)
 }
 
 // Settings are the user's, shared by all servers. Channels hold tokens: the

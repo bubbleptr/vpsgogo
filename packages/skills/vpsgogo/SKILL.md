@@ -9,7 +9,7 @@ VPSGoGo is a desktop app that manages the user's VPS servers. Its MCP server (na
 
 Everything here only reads. Name a server by its name, ID or address.
 
-If you have a shell, the `vpsgogo` command does the same as the MCP tools and prints JSON. It is there when the user installed it from VPSGoGo's settings, and it also needs the app open with that setting on. Exit code 3 means the app is not reachable.
+If you have a shell, the `vpsgogo` command does the same as the MCP tools and prints JSON. It is there once the setup guide (docs/agent-setup.md) linked it into `~/.local/bin`, and it also needs the app open with that setting on. Exit code 3 means the app is not reachable.
 
 ## Which tool
 

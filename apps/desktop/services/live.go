@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -43,8 +42,6 @@ type LiveOptions struct {
 	MCPSocket string
 	// Version is the app's, which the MCP server reports.
 	Version string
-	// CLIDir is where InstallCLI links vpsgogo; empty means ~/.local/bin.
-	CLIDir string
 	// Dial replaces how provisioning and sync connect; only tests set it.
 	Dial func(ctx context.Context, srv fleet.Server, user string, auth ssh.AuthMethod) (provisioning.Session, error)
 }
@@ -59,8 +56,6 @@ type Live struct {
 	mcp         mcpHost
 	mcpSocket   string
 	version     string
-	cliDir      string
-	exe         func() (string, error)
 	vault       vault.Vault
 	dir         string
 	agentBinary func(arch string) ([]byte, error)
@@ -135,16 +130,11 @@ func OpenLive(ctx context.Context, o LiveOptions) (*Live, error) {
 		audit:       log,
 		mcpSocket:   o.MCPSocket,
 		version:     o.Version,
-		cliDir:      o.CLIDir,
-		exe:         os.Executable,
 		vault:       o.Vault,
 		dir:         o.DataDir,
 		agentBinary: o.AgentBinary,
 		dial:        o.Dial,
 		systemZone:  systemZone,
-	}
-	if l.cliDir == "" {
-		l.cliDir = defaultCLIDir()
 	}
 	// The built-in agent's API key is gone; so is its secret.
 	if err := o.Vault.Delete(oldAPIKeyKey); err != nil && !errors.Is(err, vault.ErrNotFound) {
