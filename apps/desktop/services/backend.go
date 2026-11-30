@@ -56,6 +56,11 @@ type Backend interface {
 	Settings(ctx context.Context) (Settings, error)
 	// SaveSettings stores s and syncs it to every provisioned server.
 	SaveSettings(ctx context.Context, s Settings) error
+	// Onboarded reports whether the first-run wizard is done.
+	Onboarded(ctx context.Context) (bool, error)
+	// FinishOnboarding records that the user finished or skipped the
+	// first-run wizard.
+	FinishOnboarding(ctx context.Context) error
 	// TestChannel sends a test message through one channel.
 	TestChannel(ctx context.Context, ch notify.ChannelConfig) error
 }

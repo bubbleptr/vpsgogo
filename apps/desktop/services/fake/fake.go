@@ -51,6 +51,11 @@ type Backend struct {
 	// store their change and then return it in a *services.SyncError, as
 	// the live backend does when an agent cannot be reached.
 	SyncErr error
+	// NotOnboarded shows the first-run wizard, until FinishOnboarding. A
+	// new fake is onboarded, so other tests see the pages.
+	NotOnboarded bool
+	// FinishErr fails every FinishOnboarding while set.
+	FinishErr error
 
 	servers    []fleet.Server
 	plans      map[string]renewal.Subscription
@@ -391,6 +396,24 @@ func (b *Backend) SaveSettings(ctx context.Context, s services.Settings) error {
 	s.Channels = slices.Clone(s.Channels)
 	b.settings = s
 	return b.synced()
+}
+
+func (b *Backend) Onboarded(ctx context.Context) (bool, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.record("Onboarded")
+	return !b.NotOnboarded, nil
+}
+
+func (b *Backend) FinishOnboarding(ctx context.Context) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.record("FinishOnboarding")
+	if b.FinishErr != nil {
+		return b.FinishErr
+	}
+	b.NotOnboarded = false
+	return nil
 }
 
 func (b *Backend) TestChannel(ctx context.Context, ch notify.ChannelConfig) error {

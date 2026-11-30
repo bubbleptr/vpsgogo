@@ -34,6 +34,9 @@ type storedSettings struct {
 	Timezone   string `json:"timezone,omitempty"`
 	RemindHour *int   `json:"remindHour,omitempty"` // nil: 9
 	MCP        bool   `json:"mcp,omitempty"`
+	// Onboarded is set when the user finished or skipped the first-run
+	// wizard. Only FinishOnboarding sets it; SaveSettings keeps it.
+	Onboarded bool `json:"onboarded,omitempty"`
 }
 
 func (s storedSettings) hour() int {
@@ -75,7 +78,7 @@ func (l *Live) SaveSettings(ctx context.Context, s Settings) error {
 	if err != nil {
 		return err
 	}
-	st := storedSettings{Timezone: s.Timezone, RemindHour: &s.RemindHour, MCP: s.MCP}
+	st := storedSettings{Timezone: s.Timezone, RemindHour: &s.RemindHour, MCP: s.MCP, Onboarded: old.Onboarded}
 	if err := l.saveStored(st); err != nil {
 		return err
 	}
@@ -113,6 +116,29 @@ func (l *Live) SaveSettings(ctx context.Context, s Settings) error {
 		return errors.Join(mcpErr, err)
 	}
 	return mcpErr
+}
+
+// Onboarded reports whether the first-run wizard is done: the user
+// finished or skipped it, or already has servers, as after an upgrade from
+// a version without it.
+func (l *Live) Onboarded(ctx context.Context) (bool, error) {
+	st, err := l.storedSettings()
+	if err != nil || st.Onboarded {
+		return st.Onboarded, err
+	}
+	servers, err := l.fleet.List(ctx)
+	return len(servers) > 0, err
+}
+
+// FinishOnboarding records that the user is done with the first-run
+// wizard, leaving the other settings as they are.
+func (l *Live) FinishOnboarding(ctx context.Context) error {
+	st, err := l.storedSettings()
+	if err != nil {
+		return err
+	}
+	st.Onboarded = true
+	return l.saveStored(st)
 }
 
 // setSecret stores v under key (a string as is, anything else as JSON), or

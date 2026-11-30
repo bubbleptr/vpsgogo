@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -103,6 +104,23 @@ var scenes = []scene{
 		}
 	}},
 	{"dashboard-empty", nil},
+	{"welcome", nil},
+	{"welcome-agent", func(s *shot) {
+		s.click("Skip")
+		s.click("Let my agent use VPSGoGo")
+		s.flush()
+		s.tt.Advance(time.Second)
+		s.flush()
+		s.reveal("Continue")
+	}},
+	{"welcome-server", func(s *shot) {
+		s.click("Skip")
+		s.click("Skip")
+	}},
+	{"welcome-imported", func(s *shot) {
+		s.click("Skip")
+		s.click("Skip")
+	}},
 	{"dashboard-large-text", func(s *shot) {
 		// The desktop's larger text and a pink accent.
 		s.tt.SetPreferences(ui.Preferences{TextScale: 1.4, Accent: ui.RGB(219, 39, 119)})
@@ -242,7 +260,13 @@ func TestScreens(t *testing.T) {
 
 func render(t *testing.T, sc scene, dark bool, w, h int) *image.RGBA {
 	s := &shot{t: t, b: fake.New(), r: &async.Manual{}, w: w, h: h}
-	if sc.name != "dashboard-empty" {
+	switch {
+	case strings.HasPrefix(sc.name, "welcome"): // a fresh install
+		s.b.NotOnboarded = true
+		if sc.name == "welcome-imported" {
+			s.b.Seed(fleet.Server{ID: "srv-4", Name: "osaka", Host: "198.51.100.4", Port: 22, User: "root", Imported: true})
+		}
+	case sc.name != "dashboard-empty":
 		seeded(s.b)
 	}
 	a := New(Options{Backend: s.b, Runner: s.r, Now: func() time.Time { return now },

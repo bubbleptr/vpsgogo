@@ -323,3 +323,52 @@ func TestRefreshDuringTheFirstLoadIsNotLost(t *testing.T) {
 		t.Fatalf("the server the agent added is missing: %+v", a.store.Servers)
 	}
 }
+
+func newFirstRun(t *testing.T) (*walk, *App) {
+	w := &walk{t: t, b: fake.New(), r: &async.Manual{}}
+	w.b.NotOnboarded = true
+	a := New(Options{Backend: w.b, Runner: w.r, Now: func() time.Time { return now }})
+	w.tt = ui.NewTester(a.View, 1280, 1000)
+	w.flush()
+	return w, a
+}
+
+// The wizard stays up while the user's agent imports servers, which
+// arrive by a refresh, and then has nothing left to add.
+func TestFirstRunWizardOutlivesAnImport(t *testing.T) {
+	w, a := newFirstRun(t)
+	w.want("Welcome to VPSGoGo", "Step 1 of 3")
+	if w.tt.HasText("Renewals") {
+		t.Fatal("shows the sidebar during the wizard")
+	}
+	w.click("Skip")
+	w.want("Step 2 of 3")
+	w.b.Seed(fleet.Server{ID: "srv-9", Name: "osaka", Host: "198.51.100.4", Port: 22, User: "root", Imported: true})
+	a.Refresh()
+	w.flush()
+	w.want("Step 2 of 3")
+	w.click("Skip")
+	w.want("Your agent added 1 server.")
+	w.click("Finish")
+	w.flush()
+	w.want("osaka", "Not set up", "Renewals")
+	if w.b.Count("FinishOnboarding") != 1 {
+		t.Fatal("finishing was not stored")
+	}
+}
+
+func TestFirstRunWizardOpensAddServer(t *testing.T) {
+	w, _ := newFirstRun(t)
+	w.click("Skip setup")
+	w.flush()
+	w.want("Renewals")
+	w, _ = newFirstRun(t)
+	w.click("Skip")
+	w.click("Skip")
+	w.click("Add a server")
+	w.flush()
+	w.want("Host")
+	if w.tt.HasText("Welcome to VPSGoGo") {
+		t.Fatal("the wizard is still up")
+	}
+}
