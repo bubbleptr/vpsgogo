@@ -68,6 +68,7 @@ type Page struct {
 	resync     func(ctx context.Context) error
 	confirming bool
 	removeErr  string
+	inst       *install // installing monitoring, once asked
 }
 
 // New returns the page, showing no server until Open.
@@ -177,9 +178,13 @@ func (p *Page) View(c *ui.Context) {
 				}
 				kit.Muted(c, where).Wrap()
 			})
-			p.metrics(c)
+			if srv.User == fleet.OpsUser {
+				p.metrics(c)
+			} else {
+				p.notMonitored(c, srv)
+			}
 			p.plan(c)
-			p.remove(c, srv.Name)
+			p.remove(c, srv)
 		})
 	})
 }
@@ -192,11 +197,6 @@ func (p *Page) monitored() bool {
 }
 
 func (p *Page) metrics(c *ui.Context) {
-	if !p.monitored() {
-		ui.Text(c, "Monitoring").FontSize(kit.Rem(c, 17)).FontWeight(700)
-		kit.Muted(c, "Not set up yet, so there are no metrics.").Wrap()
-		return
-	}
 	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, "Monitoring").FontSize(kit.Rem(c, 17)).FontWeight(700).Grow(1)
 		if ui.Tabs(c, &p.rng, Ranges[0].Label, Ranges[1].Label, Ranges[2].Label).Changed() {
@@ -439,7 +439,8 @@ func (p *Page) deletePlan() {
 	})
 }
 
-func (p *Page) remove(c *ui.Context, name string) {
+func (p *Page) remove(c *ui.Context, srv fleet.Server) {
+	name := srv.Name
 	ui.Divider(c)
 	if ui.Button(c, "Remove server").AlignSelf(ui.Start).Clicked() {
 		p.confirming = true
@@ -448,6 +449,9 @@ func (p *Page) remove(c *ui.Context, name string) {
 		ui.Text(c, p.removeErr).TextColor(theme.Text(c, theme.Bad))
 	}
 	msg := "VPSGoGo forgets this server, its plan and its SSH key. Once set up, the server allows neither root nor password logins, so without this key nobody can log in over SSH. The server itself keeps running."
+	if srv.Imported {
+		msg = "VPSGoGo forgets this server, its plan and its SSH key. The server keeps running, and its login settings are as they were: VPSGoGo never changed them."
+	}
 	if ui.AlertDialog(c, &p.confirming, "Remove "+name+"?", msg, "Cancel", "Remove") == 1 {
 		id, gen := p.id, p.gen
 		p.o.Runner.Go(func(post func(func())) {

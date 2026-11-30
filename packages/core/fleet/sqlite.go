@@ -102,6 +102,17 @@ func (r *SQLite) UpdateUser(ctx context.Context, id, user string) error {
 	return nil
 }
 
+func (r *SQLite) UpdateHostKey(ctx context.Context, id, fingerprint string) error {
+	res, err := r.db.Execute(ctx, `UPDATE servers SET host_key_fp = ? WHERE id = ?`, fingerprint, id)
+	if err != nil {
+		return err
+	}
+	if res.Changes == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func scan(v []any) (Server, error) {
 	if len(v) != 9 {
 		return Server{}, fmt.Errorf("fleet: row has %d columns", len(v))

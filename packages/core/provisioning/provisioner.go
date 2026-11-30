@@ -128,27 +128,7 @@ func (p *Provisioner) Run(ctx context.Context, id, rootPassword string) error {
 		return err
 	}
 
-	// The key: reuse the stored one so reruns don't pile up authorized keys.
-	pem, err := p.Fleet.PrivateKey(id)
-	if err != nil && !errors.Is(err, vault.ErrNotFound) {
-		// Not proof the key is gone; replacing it could lock VPSGoGo out.
-		return fmt.Errorf("provisioning: read the stored key: %w", err)
-	}
-	if err != nil {
-		key, gerr := sshx.GenerateKey("vpsgogo")
-		if gerr != nil {
-			return gerr
-		}
-		if err := p.Fleet.SetPrivateKey(id, key.PrivatePEM); err != nil {
-			return err
-		}
-		pem = key.PrivatePEM
-	}
-	line, err := sshx.AuthorizedKey(pem, "vpsgogo")
-	if err != nil {
-		return err
-	}
-	opsAuth, err := sshx.PrivateKey(pem)
+	line, opsAuth, err := p.opsKey(id)
 	if err != nil {
 		return err
 	}
@@ -217,6 +197,32 @@ func (p *Provisioner) Run(ctx context.Context, id, rootPassword string) error {
 	}
 	healthy := p.agentHealthy(srv, opsAuth)
 	return step("agent", func() (bool, error) { return ensureAgent(ctx, h, *p.Agent, healthy) })
+}
+
+// opsKey returns gogo's authorized_keys line and login: the stored key,
+// so reruns don't pile up authorized keys, or a new one.
+func (p *Provisioner) opsKey(id string) (string, ssh.AuthMethod, error) {
+	pem, err := p.Fleet.PrivateKey(id)
+	if err != nil && !errors.Is(err, vault.ErrNotFound) {
+		// Not proof the key is gone; replacing it could lock VPSGoGo out.
+		return "", nil, fmt.Errorf("provisioning: read the stored key: %w", err)
+	}
+	if err != nil {
+		key, gerr := sshx.GenerateKey("vpsgogo")
+		if gerr != nil {
+			return "", nil, gerr
+		}
+		if err := p.Fleet.SetPrivateKey(id, key.PrivatePEM); err != nil {
+			return "", nil, err
+		}
+		pem = key.PrivatePEM
+	}
+	line, err := sshx.AuthorizedKey(pem, "vpsgogo")
+	if err != nil {
+		return "", nil, err
+	}
+	auth, err := sshx.PrivateKey(pem)
+	return line, auth, err
 }
 
 func (p *Provisioner) log() io.Writer {

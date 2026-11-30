@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -148,5 +149,29 @@ func TestRegisterComparesIPAddressesNotSpellings(t *testing.T) {
 	s, err := svc.Register(ctx, Registration{NewServer: NewServer{Host: "2001:0db8::0002"}})
 	if err != nil || s.Host != "2001:db8::2" {
 		t.Fatalf("%+v %v: want the address stored in its short form", s, err)
+	}
+}
+
+func TestPinHostKeyOnlyOnce(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := newService(t)
+	s, _ := svc.Register(ctx, Registration{NewServer: NewServer{Host: "203.0.113.7"}})
+	if err := svc.PinHostKey(ctx, s.ID, fp); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.PinHostKey(ctx, s.ID, fp); err != nil {
+		t.Fatalf("the same key again: %v", err)
+	}
+	if err := svc.PinHostKey(ctx, s.ID, "SHA256:other"); err == nil {
+		t.Fatal("replaced a pinned host key")
+	}
+	if err := svc.PinHostKey(ctx, s.ID, ""); err == nil {
+		t.Fatal("pinned nothing")
+	}
+	if got, _ := svc.Get(ctx, s.ID); got.HostKeyFP != fp {
+		t.Fatalf("pinned %q", got.HostKeyFP)
+	}
+	if err := svc.PinHostKey(ctx, "nope", fp); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing server: %v", err)
 	}
 }

@@ -22,6 +22,9 @@ import (
 // Steps are the provisioning steps the fake reports, in order.
 var Steps = []string{"detect", "packages", "user", "ssh", "firewall", "updates", "agent"}
 
+// MonitoringSteps are those InstallMonitoring reports: no hardening.
+var MonitoringSteps = []string{"detect", "packages", "user", "agent"}
+
 // Call is one method call the fake received.
 type Call struct {
 	Method string
@@ -40,6 +43,8 @@ type Backend struct {
 	// ProvisionFailAt makes the first Provision fail at this step, counted
 	// from 1; later calls succeed. 0 never fails.
 	ProvisionFailAt int
+	// InstallErr fails the next InstallMonitoring at its agent step, once.
+	InstallErr error
 	// TestChannelErr fails every TestChannel while set.
 	TestChannelErr error
 	// SyncErr, while set, has SavePlan, DeletePlan, Renew and SaveSettings
@@ -236,6 +241,33 @@ func (b *Backend) Provision(ctx context.Context, id, rootPassword string, progre
 			b.servers[i].User = fleet.OpsUser
 		}
 	}
+	return nil
+}
+
+// InstallMonitoring pins fingerprint and reports MonitoringSteps; on
+// success the server's user becomes gogo.
+func (b *Backend) InstallMonitoring(ctx context.Context, id, fingerprint string, progress func(provisioning.StepResult)) error {
+	b.mu.Lock()
+	b.record("InstallMonitoring", id, fingerprint)
+	failErr := b.InstallErr
+	b.InstallErr = nil
+	i := slices.IndexFunc(b.servers, func(s fleet.Server) bool { return s.ID == id })
+	if i < 0 {
+		b.mu.Unlock()
+		return fleet.ErrNotFound
+	}
+	b.servers[i].HostKeyFP = fingerprint
+	b.mu.Unlock()
+	for _, step := range MonitoringSteps {
+		if step == "agent" && failErr != nil {
+			progress(provisioning.StepResult{Step: step, Error: failErr.Error()})
+			return failErr
+		}
+		progress(provisioning.StepResult{Step: step, Changed: true})
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.servers[i].User = fleet.OpsUser
 	return nil
 }
 

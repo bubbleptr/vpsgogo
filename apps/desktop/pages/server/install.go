@@ -1,0 +1,143 @@
+package server
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/kit"
+	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/theme"
+	"github.com/bubbleptr/vpsgogo/packages/core/fleet"
+	"github.com/bubbleptr/vpsgogo/packages/core/provisioning"
+	"github.com/egoist/mygo/ui"
+)
+
+// install is installing monitoring on an imported server (docs/SPEC.md
+// §4.1.1): the host key to confirm, then the steps.
+type install struct {
+	fingerprint string // probed, for the user to confirm
+	confirmed   bool
+	busy        bool
+	err         string
+	progress    []provisioning.StepResult
+}
+
+// notMonitored is the monitoring section of a server without gogo-agent.
+func (p *Page) notMonitored(c *ui.Context, srv fleet.Server) {
+	ui.Text(c, "Monitoring").FontSize(kit.Rem(c, 17)).FontWeight(700)
+	kit.Muted(c, "Not set up yet, so there are no metrics.").Wrap()
+	if !srv.Imported {
+		return // the add-server wizard sets those up
+	}
+	in := p.inst
+	switch {
+	case in == nil:
+		if ui.Button(c, "Install monitoring").AlignSelf(ui.Start).Clicked() {
+			p.probe(srv)
+		}
+	case in.fingerprint == "":
+		if in.busy {
+			kit.Muted(c, "Connecting…")
+		}
+	case !in.confirmed:
+		p.confirmInstall(c, srv)
+	default:
+		p.installProgress(c, srv)
+	}
+	if in != nil && in.err != "" && in.fingerprint == "" { // the probe failed
+		ui.Text(c, in.err).TextColor(theme.Text(c, theme.Bad)).Wrap()
+		if !in.busy && ui.Button(c, "Try again").AlignSelf(ui.Start).Clicked() {
+			p.probe(srv)
+		}
+	}
+}
+
+func (p *Page) probe(srv fleet.Server) {
+	in := &install{busy: true}
+	p.inst = in
+	gen := p.gen
+	p.o.Runner.Go(func(post func(func())) {
+		fp, err := p.o.Backend.Probe(context.Background(), srv.Host, srv.Port)
+		post(func() {
+			if gen != p.gen {
+				return
+			}
+			in.busy = false
+			switch {
+			case err != nil:
+				in.err = err.Error()
+			case srv.HostKeyFP != "" && fp != srv.HostKeyFP:
+				in.err = fmt.Sprintf("The server's host key is now %s, not the %s you confirmed before. It was reinstalled, or someone is in the middle.", fp, srv.HostKeyFP)
+			default:
+				in.fingerprint = fp
+			}
+		})
+	})
+}
+
+func (p *Page) confirmInstall(c *ui.Context, srv fleet.Server) {
+	in := p.inst
+	ui.Text(c, "Check the server's host key fingerprint").FontWeight(600)
+	kit.Muted(c, "Your provider shows it in the server's console, and ssh-keyscan on a machine you trust prints it. Trust it only if it matches.").Wrap()
+	kit.Card(c).Children(func() {
+		ui.Text(c, in.fingerprint).FontWeight(600).Wrap()
+	})
+	ui.Text(c, fmt.Sprintf("VPSGoGo logs in as %s with the keys in your ssh-agent, adds a gogo user and installs gogo-agent. It leaves SSH, the firewall and updates as they are. Your notification channels' tokens are copied to the server so it can alert you.", srv.User)).Wrap()
+	ui.Row(c).Gap(8).Children(func() {
+		if ui.Button(c, "Cancel").Clicked() {
+			p.inst = nil
+		}
+		if kit.GlassButton(c, "Trust and install").Clicked() {
+			in.confirmed = true
+			p.runInstall(srv.ID)
+		}
+	})
+}
+
+func (p *Page) runInstall(id string) {
+	in := p.inst
+	in.busy, in.err, in.progress = true, "", nil
+	fp, gen := in.fingerprint, p.gen
+	p.o.Runner.Go(func(post func(func())) {
+		err := p.o.Backend.InstallMonitoring(context.Background(), id, fp, func(r provisioning.StepResult) {
+			post(func() { in.progress = append(in.progress, r) })
+		})
+		post(func() {
+			in.busy = false
+			if err != nil {
+				in.err = err.Error()
+				return
+			}
+			if srv, ok := p.o.Store.Server(id); ok {
+				srv.User, srv.HostKeyFP = fleet.OpsUser, fp
+				p.o.Store.PutServer(srv)
+			}
+			if gen == p.gen && p.id == id {
+				p.inst = nil
+				p.loadHistory()
+				p.stream()
+			}
+		})
+	})
+}
+
+func (p *Page) installProgress(c *ui.Context, srv fleet.Server) {
+	in := p.inst
+	if in.busy {
+		ui.Progress(c, -1).Label("Installing monitoring")
+	}
+	ui.Column(c).Gap(4).Children(func() {
+		for i, r := range in.progress {
+			line, s := r.Step+": done", theme.Good
+			if r.Error != "" {
+				line, s = r.Step+": failed", theme.Bad
+			}
+			ui.Text(c.Key(i), line).TextColor(theme.Text(c, s))
+		}
+	})
+	if !in.busy && in.err != "" {
+		ui.Text(c, in.err).TextColor(theme.Text(c, theme.Bad)).Wrap()
+		if ui.PrimaryButton(c, "Retry install").AlignSelf(ui.Start).Clicked() {
+			p.runInstall(srv.ID)
+		}
+	}
+}

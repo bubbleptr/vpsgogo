@@ -116,6 +116,7 @@ type Repository interface {
 	List(ctx context.Context) ([]Server, error)
 	Delete(ctx context.Context, id string) error
 	UpdateUser(ctx context.Context, id, user string) error
+	UpdateHostKey(ctx context.Context, id, fingerprint string) error
 }
 
 // Service is the fleet's use cases.
@@ -214,6 +215,25 @@ func (s *Service) List(ctx context.Context) ([]Server, error) { return s.repo.Li
 // SetUser records the login user, which provisioning switches from root to gogo.
 func (s *Service) SetUser(ctx context.Context, id, user string) error {
 	return s.repo.UpdateUser(ctx, id, user)
+}
+
+// PinHostKey stores the host key fingerprint the user confirmed for an
+// imported server. A pinned key is never replaced: a different one means the
+// server was reinstalled or someone is in the middle.
+func (s *Service) PinHostKey(ctx context.Context, id, fingerprint string) error {
+	if fingerprint == "" {
+		return errors.New("fleet: no fingerprint to pin")
+	}
+	srv, err := s.repo.Get(ctx, id)
+	switch {
+	case err != nil:
+		return err
+	case srv.HostKeyFP == fingerprint:
+		return nil
+	case srv.HostKeyFP != "":
+		return fmt.Errorf("fleet: %s's host key is now %s, not the %s you confirmed before", srv.Name, fingerprint, srv.HostKeyFP)
+	}
+	return s.repo.UpdateHostKey(ctx, id, fingerprint)
 }
 
 // Delete removes the server and its private key.

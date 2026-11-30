@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -319,4 +320,63 @@ func TestServerWithoutMonitoringLoadsNoMetrics(t *testing.T) {
 	if n := g.b.Count("History") + g.b.Count("Stream"); n != 0 {
 		t.Fatalf("%d metric calls for a server without gogo-agent", n)
 	}
+}
+
+// importedRig opens a server the user's agent registered.
+func importedRig(t *testing.T) *rig {
+	g := newRig(t)
+	osaka := fleet.Server{ID: "srv-1", Name: "osaka", Host: "198.51.100.4", Port: 22, User: "ubuntu", Imported: true}
+	g.s.Servers = []fleet.Server{osaka}
+	g.b.RemoveServer(context.Background(), "srv-1")
+	g.b.Seed(osaka)
+	g.open()
+	return g
+}
+
+func TestInstallMonitoringOnAnImportedServer(t *testing.T) {
+	g := importedRig(t)
+	g.click("Install monitoring")
+	g.flush()
+	g.want(g.b.Fingerprint, "as ubuntu", "leaves SSH, the firewall and updates as they are", "notification channels")
+	g.click("Trust and install")
+	g.flush()
+	srv, _ := g.s.Server("srv-1")
+	if srv.User != fleet.OpsUser || srv.HostKeyFP != g.b.Fingerprint {
+		t.Fatalf("store %+v after the install", srv)
+	}
+	if g.b.Count("History") == 0 || g.b.Count("Stream") == 0 {
+		t.Fatal("metrics did not start after the install")
+	}
+	g.want("No samples yet")
+}
+
+func TestFailedInstallOffersRetry(t *testing.T) {
+	g := importedRig(t)
+	g.b.InstallErr = errors.New("sshx: the ssh-agent holds no keys; load yours with ssh-add")
+	g.click("Install monitoring")
+	g.flush()
+	g.click("Trust and install")
+	g.flush()
+	g.want("agent: failed", "load yours with ssh-add")
+	g.click("Retry install")
+	g.flush()
+	if srv, _ := g.s.Server("srv-1"); srv.User != fleet.OpsUser {
+		t.Fatalf("retry did not install: %+v", srv)
+	}
+}
+
+func TestOnlyImportedServersOfferTheInstall(t *testing.T) {
+	g := newRig(t)
+	unfinished := fleet.Server{ID: "srv-1", Name: "web-1", Host: "203.0.113.7", Port: 22, User: "root", HostKeyFP: "SHA256:x"}
+	g.s.Servers = []fleet.Server{unfinished}
+	g.open()
+	if g.tt.HasText("Install monitoring") {
+		t.Fatal("offers a monitoring-only install for a server the wizard did not finish")
+	}
+}
+
+func TestRemovingAnImportedServerSaysItsLoginsStay(t *testing.T) {
+	g := importedRig(t)
+	g.click("Remove server")
+	g.want("its login settings are as they were")
 }

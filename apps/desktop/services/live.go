@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -42,6 +43,9 @@ type LiveOptions struct {
 	MCPSocket string
 	// Version is the app's, which the MCP server reports.
 	Version string
+	// SSHAuthSock is the user's ssh-agent, which installing monitoring on an
+	// imported server logs in with. Empty: $SSH_AUTH_SOCK.
+	SSHAuthSock string
 	// Dial replaces how provisioning and sync connect; only tests set it.
 	Dial func(ctx context.Context, srv fleet.Server, user string, auth ssh.AuthMethod) (provisioning.Session, error)
 }
@@ -64,6 +68,8 @@ type Live struct {
 	systemZone func() string
 	// onChange is told when the user's agent changed the fleet.
 	onChange func()
+	// sshAuthSock is the ssh-agent's socket.
+	sshAuthSock string
 
 	mu    sync.Mutex // settings.json
 	locks serverLocks
@@ -137,6 +143,10 @@ func OpenLive(ctx context.Context, o LiveOptions) (*Live, error) {
 		agentBinary: o.AgentBinary,
 		dial:        o.Dial,
 		systemZone:  systemZone,
+		sshAuthSock: o.SSHAuthSock,
+	}
+	if l.sshAuthSock == "" {
+		l.sshAuthSock = os.Getenv("SSH_AUTH_SOCK")
 	}
 	// The built-in agent's API key is gone; so is its secret.
 	if err := o.Vault.Delete(oldAPIKeyKey); err != nil && !errors.Is(err, vault.ErrNotFound) {

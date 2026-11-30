@@ -2,10 +2,13 @@ package services
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/bubbleptr/vpsgogo/packages/core/fleet"
+	"github.com/bubbleptr/vpsgogo/packages/core/provisioning"
 	"github.com/bubbleptr/vpsgogo/packages/core/renewal"
+	"github.com/bubbleptr/vpsgogo/packages/core/sshx"
 	"github.com/bubbleptr/vpsgogo/packages/core/vault"
 )
 
@@ -43,5 +46,26 @@ func TestRegisterStoresTheServerAndItsPlanAndTellsTheApp(t *testing.T) {
 
 	if err := l.RemoveServer(ctx, s.ID); err != nil {
 		t.Fatalf("removing a server that never had a key: %v", err)
+	}
+}
+
+func TestInstallMonitoringNeedsTheSSHAgent(t *testing.T) {
+	ctx := context.Background()
+	l := openLive(t, t.TempDir(), vault.NewMemory(), noDial(t))
+	l.sshAuthSock = ""
+	s, err := l.Register(ctx, fleet.Registration{NewServer: fleet.NewServer{Host: "198.51.100.4"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = l.InstallMonitoring(ctx, s.ID, "SHA256:confirmed", func(provisioning.StepResult) {})
+	if !errors.Is(err, sshx.ErrNoAgent) {
+		t.Fatalf("err = %v, want ErrNoAgent", err)
+	}
+	// The user did confirm the key; it stays pinned for the retry.
+	if got, _ := l.fleet.Get(ctx, s.ID); got.HostKeyFP != "SHA256:confirmed" {
+		t.Errorf("pinned %q", got.HostKeyFP)
+	}
+	if err := l.InstallMonitoring(ctx, s.ID, "SHA256:other", func(provisioning.StepResult) {}); err == nil || errors.Is(err, sshx.ErrNoAgent) {
+		t.Errorf("a different host key: err = %v", err)
 	}
 }
