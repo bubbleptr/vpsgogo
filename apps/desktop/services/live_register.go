@@ -4,6 +4,10 @@ import (
 	"context"
 	"errors"
 
+	"github.com/bubbleptr/vpsgogo/packages/core/provisioning"
+	"github.com/bubbleptr/vpsgogo/packages/core/sshx"
+	"golang.org/x/crypto/ssh"
+
 	"github.com/bubbleptr/vpsgogo/packages/core/fleet"
 	"github.com/bubbleptr/vpsgogo/packages/core/renewal"
 )
@@ -38,4 +42,39 @@ func (l *Live) Register(ctx context.Context, r fleet.Registration, plan *renewal
 		l.onChange()
 	}
 	return s, nil
+}
+
+// InstallMonitoring pins the host key the user confirmed, then installs
+// gogo and gogo-agent on imported server id without hardening it
+// (docs/SPEC.md §4.1.1), logging in through the user's ssh-agent.
+func (l *Live) InstallMonitoring(ctx context.Context, id, fingerprint string, progress func(provisioning.StepResult)) error {
+	defer l.locks.lock(id)() // it uploads agent.json and notify.json too
+	if err := l.fleet.PinHostKey(ctx, id, fingerprint); err != nil {
+		return err
+	}
+	srv, err := l.fleet.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	var auth ssh.AuthMethod
+	if srv.User != provisioning.OpsUser { // a rerun logs in as gogo
+		a, closer, err := sshx.AgentAuth(ctx, l.sshAuthSock)
+		if err != nil {
+			return err
+		}
+		defer closer.Close()
+		auth = a
+	}
+	config, err := l.agentConfig(ctx, srv)
+	if err != nil {
+		return err
+	}
+	notifyJSON, err := l.notifyConfig()
+	if err != nil {
+		return err
+	}
+	p := l.provisioner()
+	p.Progress = progress
+	p.Agent = &provisioning.AgentInstall{Binary: l.agentBinary, Config: config, Notify: notifyJSON}
+	return p.InstallMonitoring(ctx, id, auth)
 }

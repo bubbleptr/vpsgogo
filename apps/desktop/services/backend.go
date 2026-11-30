@@ -26,6 +26,11 @@ type Backend interface {
 	// §4.1), calling progress after each step from the calling goroutine.
 	// It is idempotent: after a failure, call it again with the same id.
 	Provision(ctx context.Context, id, rootPassword string, progress func(provisioning.StepResult)) error
+	// InstallMonitoring pins the host key fingerprint the user confirmed and
+	// installs gogo-agent on an imported server without hardening it
+	// (docs/SPEC.md §4.1.1), logging in through the user's ssh-agent.
+	// progress is called as Provision's. It is idempotent.
+	InstallMonitoring(ctx context.Context, id, fingerprint string, progress func(provisioning.StepResult)) error
 	// RemoveServer forgets the server, its key and its plan. It leaves the
 	// server itself as it is.
 	RemoveServer(ctx context.Context, id string) error

@@ -142,6 +142,23 @@ var scenes = []scene{
 		s.click("Open osaka")
 		s.flush()
 	}},
+	{"server-install", func(s *shot) {
+		s.reveal("Open osaka")
+		s.click("Open osaka")
+		s.flush()
+		s.click("Install monitoring")
+		s.flush()
+	}},
+	{"server-install-failed", func(s *shot) {
+		s.b.InstallErr = errors.New("sshx: the ssh-agent holds no keys; load yours with ssh-add")
+		s.reveal("Open osaka")
+		s.click("Open osaka")
+		s.flush()
+		s.click("Install monitoring")
+		s.flush()
+		s.click("Trust and install")
+		s.flush()
+	}},
 	{"server-remove", func(s *shot) {
 		s.click("Open web-1")
 		s.flush()

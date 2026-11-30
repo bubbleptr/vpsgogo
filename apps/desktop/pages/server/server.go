@@ -68,6 +68,9 @@ type Page struct {
 	resync     func(ctx context.Context) error
 	confirming bool
 	removeErr  string
+	inst       *install // installing monitoring, once asked
+	// shown is whether the page is open, as Open and Close tell.
+	shown bool
 }
 
 // New returns the page, showing no server until Open.
@@ -76,7 +79,7 @@ func New(o Options) *Page { return &Page{o: o} }
 // Open shows server id and starts loading its history and its stream.
 func (p *Page) Open(id string) {
 	p.Close()
-	*p = Page{o: p.o, id: id, gen: p.gen, histGen: p.histGen + 1, streamGen: p.streamGen + 1}
+	*p = Page{o: p.o, id: id, shown: true, gen: p.gen, histGen: p.histGen + 1, streamGen: p.streamGen + 1}
 	if p.monitored() {
 		p.loadHistory()
 		p.stream()
@@ -91,6 +94,7 @@ func (p *Page) Close() {
 	}
 	p.gen++
 	p.streamGen++
+	p.shown = false
 }
 
 func (p *Page) loadHistory() {
@@ -177,9 +181,13 @@ func (p *Page) View(c *ui.Context) {
 				}
 				kit.Muted(c, where).Wrap()
 			})
-			p.metrics(c)
+			if srv.User == fleet.OpsUser {
+				p.metrics(c)
+			} else {
+				p.notMonitored(c, srv)
+			}
 			p.plan(c)
-			p.remove(c, srv.Name)
+			p.remove(c, srv)
 		})
 	})
 }
@@ -192,11 +200,6 @@ func (p *Page) monitored() bool {
 }
 
 func (p *Page) metrics(c *ui.Context) {
-	if !p.monitored() {
-		ui.Text(c, "Monitoring").FontSize(kit.Rem(c, 17)).FontWeight(700)
-		kit.Muted(c, "Not set up yet, so there are no metrics.").Wrap()
-		return
-	}
 	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, "Monitoring").FontSize(kit.Rem(c, 17)).FontWeight(700).Grow(1)
 		if ui.Tabs(c, &p.rng, Ranges[0].Label, Ranges[1].Label, Ranges[2].Label).Changed() {
@@ -439,7 +442,8 @@ func (p *Page) deletePlan() {
 	})
 }
 
-func (p *Page) remove(c *ui.Context, name string) {
+func (p *Page) remove(c *ui.Context, srv fleet.Server) {
+	name := srv.Name
 	ui.Divider(c)
 	if ui.Button(c, "Remove server").AlignSelf(ui.Start).Clicked() {
 		p.confirming = true
@@ -448,6 +452,12 @@ func (p *Page) remove(c *ui.Context, name string) {
 		ui.Text(c, p.removeErr).TextColor(theme.Text(c, theme.Bad))
 	}
 	msg := "VPSGoGo forgets this server, its plan and its SSH key. Once set up, the server allows neither root nor password logins, so without this key nobody can log in over SSH. The server itself keeps running."
+	switch {
+	case srv.Imported && srv.User == fleet.OpsUser:
+		msg = "VPSGoGo forgets this server, its plan and its SSH key. The server keeps running with its own login settings. The gogo user, its sudo rule and gogo-agent stay on it, with your notification tokens, until you remove them."
+	case srv.Imported:
+		msg = "VPSGoGo forgets this server and its plan. The server keeps running with its own login settings."
+	}
 	if ui.AlertDialog(c, &p.confirming, "Remove "+name+"?", msg, "Cancel", "Remove") == 1 {
 		id, gen := p.id, p.gen
 		p.o.Runner.Go(func(post func(func())) {

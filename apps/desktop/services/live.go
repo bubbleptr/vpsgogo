@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -42,6 +43,9 @@ type LiveOptions struct {
 	MCPSocket string
 	// Version is the app's, which the MCP server reports.
 	Version string
+	// SSHAuthSock is the user's ssh-agent, which installing monitoring on an
+	// imported server logs in with. Empty: $SSH_AUTH_SOCK.
+	SSHAuthSock string
 	// Dial replaces how provisioning and sync connect; only tests set it.
 	Dial func(ctx context.Context, srv fleet.Server, user string, auth ssh.AuthMethod) (provisioning.Session, error)
 }
@@ -64,6 +68,8 @@ type Live struct {
 	systemZone func() string
 	// onChange is told when the user's agent changed the fleet.
 	onChange func()
+	// sshAuthSock is the ssh-agent's socket.
+	sshAuthSock string
 
 	mu    sync.Mutex // settings.json
 	locks serverLocks
@@ -137,6 +143,10 @@ func OpenLive(ctx context.Context, o LiveOptions) (*Live, error) {
 		agentBinary: o.AgentBinary,
 		dial:        o.Dial,
 		systemZone:  systemZone,
+		sshAuthSock: o.SSHAuthSock,
+	}
+	if l.sshAuthSock == "" {
+		l.sshAuthSock = os.Getenv("SSH_AUTH_SOCK")
 	}
 	// The built-in agent's API key is gone; so is its secret.
 	if err := o.Vault.Delete(oldAPIKeyKey); err != nil && !errors.Is(err, vault.ErrNotFound) {
@@ -366,18 +376,8 @@ func (l *Live) TestChannel(ctx context.Context, ch notify.ChannelConfig) error {
 func (l *Live) sync(ctx context.Context, ids []string, withNotify bool) error {
 	var errs []error
 	for _, id := range ids {
-		srv, err := l.fleet.Get(ctx, id)
-		switch {
-		case errors.Is(err, fleet.ErrNotFound):
-			continue
-		case err != nil:
+		if err := l.syncServer(ctx, id, withNotify); err != nil {
 			errs = append(errs, err)
-			continue
-		case srv.User != provisioning.OpsUser:
-			continue
-		}
-		if err := l.syncServer(ctx, srv, withNotify); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", srv.Name, err))
 		}
 	}
 	if len(errs) > 0 {
@@ -386,8 +386,27 @@ func (l *Live) sync(ctx context.Context, ids []string, withNotify bool) error {
 	return nil
 }
 
-func (l *Live) syncServer(ctx context.Context, srv fleet.Server, withNotify bool) error {
-	defer l.locks.lock(srv.ID)()
+// syncServer syncs server id if it is provisioned. It looks only once it
+// holds the server's lock: an install that holds it may be about to make
+// the server provisioned, with what was stored when the install began.
+func (l *Live) syncServer(ctx context.Context, id string, withNotify bool) error {
+	defer l.locks.lock(id)()
+	srv, err := l.fleet.Get(ctx, id)
+	switch {
+	case errors.Is(err, fleet.ErrNotFound):
+		return nil
+	case err != nil:
+		return err
+	case srv.User != provisioning.OpsUser:
+		return nil
+	}
+	if err := l.syncAgent(ctx, srv, withNotify); err != nil {
+		return fmt.Errorf("%s: %w", srv.Name, err)
+	}
+	return nil
+}
+
+func (l *Live) syncAgent(ctx context.Context, srv fleet.Server, withNotify bool) error {
 	p := l.provisioner()
 	if withNotify {
 		n, err := l.notifyConfig()

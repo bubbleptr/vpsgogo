@@ -2,11 +2,16 @@ package services
 
 import (
 	"context"
+	"errors"
+	"sync/atomic"
 	"testing"
 
 	"github.com/bubbleptr/vpsgogo/packages/core/fleet"
+	"github.com/bubbleptr/vpsgogo/packages/core/provisioning"
 	"github.com/bubbleptr/vpsgogo/packages/core/renewal"
+	"github.com/bubbleptr/vpsgogo/packages/core/sshx"
 	"github.com/bubbleptr/vpsgogo/packages/core/vault"
+	"golang.org/x/crypto/ssh"
 )
 
 func TestRegisterStoresTheServerAndItsPlanAndTellsTheApp(t *testing.T) {
@@ -43,5 +48,56 @@ func TestRegisterStoresTheServerAndItsPlanAndTellsTheApp(t *testing.T) {
 
 	if err := l.RemoveServer(ctx, s.ID); err != nil {
 		t.Fatalf("removing a server that never had a key: %v", err)
+	}
+}
+
+func TestInstallMonitoringNeedsTheSSHAgent(t *testing.T) {
+	ctx := context.Background()
+	l := openLive(t, t.TempDir(), vault.NewMemory(), noDial(t))
+	l.sshAuthSock = ""
+	s, err := l.Register(ctx, fleet.Registration{NewServer: fleet.NewServer{Host: "198.51.100.4"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = l.InstallMonitoring(ctx, s.ID, "SHA256:confirmed", func(provisioning.StepResult) {})
+	if !errors.Is(err, sshx.ErrNoAgent) {
+		t.Fatalf("err = %v, want ErrNoAgent", err)
+	}
+	// The user did confirm the key; it stays pinned for the retry.
+	if got, _ := l.fleet.Get(ctx, s.ID); got.HostKeyFP != "SHA256:confirmed" {
+		t.Errorf("pinned %q", got.HostKeyFP)
+	}
+	if err := l.InstallMonitoring(ctx, s.ID, "SHA256:other", func(provisioning.StepResult) {}); err == nil || errors.Is(err, sshx.ErrNoAgent) {
+		t.Errorf("a different host key: err = %v", err)
+	}
+}
+
+// A plan saved while monitoring is being installed waits for the install,
+// then syncs: the install uploaded the plan it read when it started.
+func TestPlanSavedDuringTheInstallReachesTheServer(t *testing.T) {
+	ctx := context.Background()
+	var dials atomic.Int32
+	l := openLive(t, t.TempDir(), vault.NewMemory(), func(context.Context, fleet.Server, string, ssh.AuthMethod) (provisioning.Session, error) {
+		dials.Add(1)
+		return nil, sshx.ErrHostKeyMismatch // final: no retries
+	})
+	s, err := l.Register(ctx, fleet.Registration{NewServer: fleet.NewServer{Host: "198.51.100.4"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	installing := l.locks.lock(s.ID) // as InstallMonitoring holds it
+	waiting := make(chan struct{})
+	l.locks.waiting = func(string) { close(waiting) }
+	saved := make(chan error, 1)
+	go func() { saved <- l.SavePlan(ctx, monthlyPlan(s.ID)) }()
+	select {
+	case err := <-saved:
+		t.Fatalf("SavePlan returned (%v) without waiting for the install", err)
+	case <-waiting:
+	}
+	provisioned(t, l, s) // the install succeeded
+	installing()
+	if err := <-saved; !errors.As(err, new(*SyncError)) || dials.Load() == 0 {
+		t.Fatalf("err = %v after %d dials: the plan was not synced", err, dials.Load())
 	}
 }
