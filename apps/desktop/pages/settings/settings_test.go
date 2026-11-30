@@ -2,6 +2,7 @@ package settings
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -308,5 +309,24 @@ func TestSaveErrorIsInViewAfterScrolling(t *testing.T) {
 	// A text the scroll clips out of view has no width.
 	if !ok || r.W == 0 || r.Y < 0 || r.Y+r.H > 600 {
 		t.Fatalf("error at %+v (found %v) in a 600-high window; texts %q", r, ok, g.tt.Texts())
+	}
+}
+
+// A sync warning listing many servers keeps the form and Retry sync in
+// reach: the area above the scroll stays short and scrolls itself.
+func TestALongSyncWarningLeavesTheFormInReach(t *testing.T) {
+	g := newRig(t, services.Settings{RemindHour: 9})
+	g.tt.SetSize(720, 480)
+	var errs []error
+	for i := range 40 {
+		errs = append(errs, fmt.Errorf("srv-%d: dial tcp 198.51.100.%d:22: connection refused", i, i))
+	}
+	g.b.SyncErr = errors.Join(errs...)
+	g.click("Save")
+	g.flush()
+	for _, s := range []string{"Retry sync", "Timezone"} {
+		if r, ok := g.tt.Find(s); !ok || r.W == 0 || r.Y+r.H > 480 {
+			t.Errorf("%s at %+v in a 480-high window", s, r)
+		}
 	}
 }

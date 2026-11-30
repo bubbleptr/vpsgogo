@@ -65,6 +65,19 @@ func (p *Page) Open() {
 	}
 }
 
+// saveFeedback is what Save answered: a sync warning, whose retry is
+// beside Save, or an error.
+func (p *Page) saveFeedback(c *ui.Context) {
+	ui.Column(c).Gap(8).Padding(0, 24, 8, 24).MaxWidth(760).Children(func() {
+		if p.warn != "" {
+			ui.Text(c, p.warn).TextColor(theme.Text(c, theme.Warn)).Wrap()
+		}
+		if p.err != "" {
+			ui.Text(c, p.err).TextColor(theme.Text(c, theme.Bad)).Wrap()
+		}
+	})
+}
+
 // View builds the page.
 func (p *Page) View(c *ui.Context) {
 	// The page is a draft until Save, so Save stays above the scroll, in
@@ -75,24 +88,18 @@ func (p *Page) View(c *ui.Context) {
 			if p.msg != "" {
 				ui.Text(c, p.msg).TextColor(theme.Text(c, theme.Good))
 			}
+			if p.warn != "" && ui.Button(c, "Retry sync").Disabled(p.busy).Clicked() {
+				p.send(p.unsynced)
+			}
 			if kit.GlassButton(c, "Save").Disabled(p.busy).Clicked() {
 				p.save()
 			}
 		})
-		// What Save answered, in view beside it.
+		// What Save answered, in view beside it. A sync can fail on every
+		// server, so it is kept short and scrolls, leaving the form room.
 		if p.warn != "" || p.err != "" {
-			ui.Column(c).Gap(8).Padding(0, 24, 8, 24).MaxWidth(760).Shrink(0).Children(func() {
-				if p.warn != "" {
-					ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, p.warn).TextColor(theme.Text(c, theme.Warn)).Shrink(1).Wrap()
-						if ui.Button(c, "Retry sync").Disabled(p.busy).Clicked() {
-							p.send(p.unsynced)
-						}
-					})
-				}
-				if p.err != "" {
-					ui.Text(c, p.err).TextColor(theme.Text(c, theme.Bad)).Wrap()
-				}
+			ui.Scroll(c).MaxHeight(kit.Rem(c, 96)).Shrink(0).Children(func() {
+				p.saveFeedback(c)
 			})
 		}
 		ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {

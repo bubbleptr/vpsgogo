@@ -274,3 +274,25 @@ func TestColumnsFollowAResize(t *testing.T) {
 		t.Fatalf("two cards share a row 500 wide: %v, %v", a.Bounds, b.Bounds)
 	}
 }
+
+// An alert naming a long mount wraps inside its card rather than running
+// past it.
+func TestALongAlertStaysInItsCard(t *testing.T) {
+	g := newRig(t, web)
+	g.tt.SetSize(420, 800)
+	g.b.SetHistory("srv-1", monitoring.Sample{Time: now.Add(-10 * time.Second), CPU: 5,
+		Disks: []monitoring.Disk{{Mount: "/mnt/customer-backups/project-production/postgresql/archive", Used: 92, Total: 100}}})
+	g.flush()
+	g.tt.Frame()
+	// The card's content ends inside the page's and the card's padding.
+	const edge = 420 - 24 - 16
+	var label ui.Rect
+	for _, s := range g.tt.Texts() {
+		if strings.HasPrefix(s, "Disk /mnt/") {
+			label, _ = g.tt.Find(s)
+		}
+	}
+	if label.W == 0 || label.X+label.W > edge {
+		t.Fatalf("label %+v past the card's content edge %v", label, edge)
+	}
+}
