@@ -273,12 +273,17 @@ func SetupPrompt(exe string) string {
 		"Ask me before you change any configuration file, and tell me what you set up when you are done."
 }
 
-// Temporary reports whether exe runs from where it will not stay: the
-// mounted disk image, or the copy macOS runs until the app is moved
-// (App Translocation).
+// Temporary reports whether exe runs from where it will not stay: a
+// mounted disk image, which is read-only, or the copy macOS runs until the
+// app is moved (App Translocation). An app on another drive under
+// /Volumes stays.
 func Temporary(exe string) bool {
-	return strings.HasPrefix(exe, "/Volumes/") || strings.Contains(exe, "/AppTranslocation/")
+	return strings.Contains(exe, "/AppTranslocation/") ||
+		strings.HasPrefix(exe, "/Volumes/") && readOnlyVolume(exe)
 }
+
+// readOnlyVolume is isReadOnlyVolume; tests replace it.
+var readOnlyVolume = isReadOnlyVolume
 
 // shellQuote quotes a path for the shell, whatever characters it holds.
 func shellQuote(path string) string {
