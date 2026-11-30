@@ -193,6 +193,8 @@ func (p *Page) planStep(c *ui.Context) {
 		if ui.Button(c, "Back").Clicked() {
 			p.step = stepFingerprint
 		}
+		// Back goes one way; Skip and Continue, together, the other.
+		ui.Spacer(c)
 		if ui.Button(c, "Skip").Clicked() {
 			p.withPlan = false
 			p.startSetup()

@@ -4,6 +4,7 @@
 package planform
 
 import (
+	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/kit"
 	"strings"
 	"time"
 
@@ -14,6 +15,9 @@ import (
 
 // Cycles are the choices of the billing cycle, as core names them.
 var Cycles = []string{string(renewal.Monthly), string(renewal.Quarterly), string(renewal.Yearly), string(renewal.Once)}
+
+// cycleLabels are the Cycles' names for the user.
+var cycleLabels = []string{"Monthly", "Quarterly", "Yearly", "Once"}
 
 // Form is what the user entered.
 type Form struct {
@@ -78,7 +82,7 @@ func (f *Form) Plan(serverID string) (renewal.Subscription, error) {
 func (f *Form) View(c *ui.Context) {
 	ui.Form(c, func() {
 		ui.Field(c, "Expires on", func() { ui.DateInput(c, &f.Expires) })
-		ui.Field(c, "Billing cycle", func() { ui.Select(c, &f.Cycle, Cycles) })
+		ui.Field(c, "Billing cycle", func() { kit.Select(c, &f.Cycle, Cycles, cycleLabels) })
 		ui.Field(c, "Price", func() { ui.TextInput(c, &f.Price).Placeholder("5.99") })
 		ui.Field(c, "Currency", func() { ui.TextInput(c, &f.Currency) })
 		ui.Field(c, "Renew URL", func() { ui.TextInput(c, &f.RenewURL).Placeholder("https://") })

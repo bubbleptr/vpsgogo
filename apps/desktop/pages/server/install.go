@@ -23,6 +23,7 @@ type install struct {
 	busy      bool
 	err       string
 	failure   error // the install's error, err as it was returned
+	details   bool  // the raw error of a failure shows
 	progress  []provisioning.StepResult
 }
 
@@ -155,12 +156,7 @@ func (p *Page) installProgress(c *ui.Context, srv fleet.Server) {
 		}
 	})
 	if !in.busy && in.err != "" {
-		if fix := installmonitoring.Fix(in.failure, srv); fix != "" {
-			ui.Text(c, fix).TextColor(theme.Text(c, theme.Bad)).Wrap()
-			kit.Muted(c, in.err).FontSize(kit.Rem(c, 12)).Wrap().Selectable()
-		} else {
-			ui.Text(c, in.err).TextColor(theme.Text(c, theme.Bad)).Wrap()
-		}
+		installmonitoring.Failure(c, in.failure, srv, &in.details)
 		if ui.PrimaryButton(c, "Retry install").AlignSelf(ui.Start).Clicked() {
 			p.runInstall(srv.ID)
 		}

@@ -101,7 +101,7 @@ func (g *rig) saves() []services.Settings {
 // toNotify skips the agent step, where the wizard starts.
 func (g *rig) toNotify() {
 	g.t.Helper()
-	g.click("Skip")
+	g.click("Skip this step")
 	g.want("Step 2 of 3", "Notifications (optional)")
 }
 
@@ -160,7 +160,7 @@ func TestSkipSetupSavesNothing(t *testing.T) {
 func TestSkippingEachStepSavesNothing(t *testing.T) {
 	g := newRig(t, services.Settings{RemindHour: 9})
 	g.toNotify()
-	g.click("Skip")
+	g.click("Skip this step")
 	g.want("Step 3 of 3")
 	g.click("Later")
 	g.flush()
@@ -219,7 +219,7 @@ func TestServersImportedOnTheWayFinish(t *testing.T) {
 	g.want("Step 1 of 3", agentsetup.Prompt(executable)) // MCP was on already
 	g.s.Servers = []fleet.Server{{ID: "a", Name: "tokyo", Imported: true}, {ID: "b", Name: "osaka", Imported: true}}
 	g.click("Continue")
-	g.click("Skip")
+	g.click("Skip this step")
 	g.want("Step 3 of 3", "Your agent added 2 servers.")
 	if _, ok := g.tt.AccessByRole(ui.RoleButton, "Add a server"); ok {
 		t.Fatal("asks for a first server although there are two")

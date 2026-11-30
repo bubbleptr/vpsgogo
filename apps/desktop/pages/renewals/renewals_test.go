@@ -129,3 +129,13 @@ func TestRenewThatDidNotSyncKeepsTheNewDate(t *testing.T) {
 		t.Fatalf("stored expiry %v", p.ExpiresAt)
 	}
 }
+
+// A marked day names the server that renews on it, not only its color.
+func TestMarkedDayNamesItsServer(t *testing.T) {
+	g := newRig(t, sub("srv-1", 2026, 12, 20, renewal.Monthly, "5.99", "USD"))
+	texts := g.tt.Texts()
+	plans := slices.Index(texts, "Plans")
+	if i := slices.Index(texts, "web-1"); i < 0 || i > plans {
+		t.Fatalf("no web-1 in the calendar, before Plans: %q", texts)
+	}
+}

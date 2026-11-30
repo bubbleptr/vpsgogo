@@ -3,6 +3,8 @@
 package kit
 
 import (
+	"slices"
+
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/theme"
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
@@ -29,6 +31,20 @@ func DangerButton(c *ui.Context, label string) ui.Element {
 	return ui.Button(c, "").Label(label).Children(func() {
 		ui.Text(c, label).TextColor(theme.Text(c, theme.Bad)).NoWrap()
 	})
+}
+
+// Select is a drop-down choosing *value among values, which shows each
+// by its label: words for people where the values are a program's.
+func Select(c *ui.Context, value *string, values, labels []string) ui.Element {
+	label := ""
+	if i := slices.Index(values, *value); i >= 0 {
+		label = labels[i]
+	}
+	e := ui.Select(c, &label, labels)
+	if i := slices.Index(labels, label); i >= 0 {
+		*value = values[i]
+	}
+	return e
 }
 
 // Card is a column on the system surface with a hairline border, for a
