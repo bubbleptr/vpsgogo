@@ -112,6 +112,43 @@ m6b() {
   step go test -tags vm -count=1 -v -timeout 40m ./test/e2e/...
 }
 
+# exits runs the packaged app with args and checks its exit code, with a
+# home of its own so that no running VPSGoGo answers.
+exits() {
+  local want=$1; shift
+  local got=0
+  HOME="$(mktemp -d)" "$@" </dev/null >/dev/null 2>&1 || got=$?
+  echo "==> $* exited $got"
+  [ "$got" = "$want" ] || { echo "want exit $want" >&2; exit 1; }
+}
+
+m8() {
+  # The update key signs the update archive; mygo build skips the update
+  # files without it, so its absence stops here. Never printed.
+  if [ -z "${MYGO_UPDATER_PRIVATE_KEY:-}" ]; then
+    local key="${MYGO_UPDATER_PRIVATE_KEY_FILE:-$HOME/Library/Application Support/mygo/update-keys/mygo-update.key}"
+    [ -f "$key" ] || { echo "no update key: set MYGO_UPDATER_PRIVATE_KEY or MYGO_UPDATER_PRIVATE_KEY_FILE (go tool mygo keygen)" >&2; exit 1; }
+    MYGO_UPDATER_PRIVATE_KEY="$(<"$key")"
+    export MYGO_UPDATER_PRIVATE_KEY
+  fi
+  local version
+  version="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' apps/desktop/mygo.json)"
+  step go vet -tags "vm release" ./...
+  step go test -race -count=1 ./apps/desktop/... ./packages/...
+  step env VERSION="$version" scripts/build-agent.sh
+  rm -rf apps/desktop/build/darwin-universal
+  (cd apps/desktop && step go tool mygo build -platform darwin/universal -skip-notarize)
+  # The disk image, gogo-agent for both VPS architectures in the app, and
+  # an update archive signed with mygo.json's key.
+  step go test -tags release -count=1 -v ./test/release/
+  # The packaged app still answers as a command line and opens no window
+  # for it, now that it carries the updater.
+  local exe=apps/desktop/build/darwin-universal/VPSGoGo.app/Contents/MacOS/VPSGoGo
+  exits 0 "$exe" help
+  exits 3 "$exe" servers
+  exits 1 "$exe" mcp
+}
+
 case "${1:-}" in
   M0) m0 ;;
   M1) m1 ;;
@@ -122,7 +159,8 @@ case "${1:-}" in
   M5b) m5b ;;
   M6) m6 ;;
   M6b) m6b ;;
-  *) echo "usage: $0 M0|M1|M2|M3|M4|M5a|M5b|M6|M6b   (later milestones are added as they are built)" >&2; exit 2 ;;
+  M8) m8 ;;
+  *) echo "usage: $0 M0|M1|M2|M3|M4|M5a|M5b|M6|M6b|M8   (later milestones are added as they are built)" >&2; exit 2 ;;
 esac
 
 echo

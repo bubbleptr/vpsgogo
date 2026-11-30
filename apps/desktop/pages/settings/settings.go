@@ -247,6 +247,10 @@ func (p *Page) mcpView(c *ui.Context) {
 			kit.Muted(c, "The setup prompt is unavailable: VPSGoGo could not find its own executable.").Wrap()
 			return
 		}
+		if Temporary(exe) {
+			kit.Muted(c, "Move VPSGoGo to Applications and open it from there to set up your agent. This copy runs from a temporary place that is gone after a restart.").Wrap()
+			return
+		}
 		prompt := SetupPrompt(exe)
 		ui.Divider(c)
 		ui.Text(c, "Set up your agent").FontWeight(600)
@@ -267,6 +271,13 @@ func SetupPrompt(exe string) string {
 		"Follow the steps in " + SetupGuide + "\n\n" +
 		"VPSGoGo's executable on this computer is:\n" + shellQuote(exe) + "\n\n" +
 		"Ask me before you change any configuration file, and tell me what you set up when you are done."
+}
+
+// Temporary reports whether exe runs from where it will not stay: the
+// mounted disk image, or the copy macOS runs until the app is moved
+// (App Translocation).
+func Temporary(exe string) bool {
+	return strings.HasPrefix(exe, "/Volumes/") || strings.Contains(exe, "/AppTranslocation/")
 }
 
 // shellQuote quotes a path for the shell, whatever characters it holds.

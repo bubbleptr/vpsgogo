@@ -268,3 +268,23 @@ func TestSaveThatDidNotSyncOffersRetry(t *testing.T) {
 		t.Fatalf("retry: %+v", g.b.SavedSettings())
 	}
 }
+
+// A copy that runs from the disk image, or one macOS moved aside until it
+// is in Applications, is gone after a restart: no prompt names it.
+func TestNoSetupPromptForATemporaryCopy(t *testing.T) {
+	for _, exe := range []string{
+		"/Volumes/VPSGoGo/VPSGoGo.app/Contents/MacOS/VPSGoGo",
+		"/private/var/folders/x1/abc/T/AppTranslocation/0A1B/d/VPSGoGo.app/Contents/MacOS/VPSGoGo",
+	} {
+		g := newRig(t, services.Settings{RemindHour: 9, MCP: true})
+		g.p.o.Info.Executable = exe
+		g.tt.Frame()
+		g.want("Move VPSGoGo to Applications")
+		if g.tt.HasText(SetupPrompt(exe)) || g.tt.HasText("Copy prompt") {
+			t.Errorf("%s: offers a prompt that names a temporary copy", exe)
+		}
+	}
+	if Temporary(executable) {
+		t.Errorf("%s counts as temporary", executable)
+	}
+}
