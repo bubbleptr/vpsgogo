@@ -1,5 +1,5 @@
-// Package welcome is the first-run wizard (docs/SPEC.md §6): a
-// notification channel, the user's own agent, then the first server. Each
+// Package welcome is the first-run wizard (docs/SPEC.md §6): the user's
+// own agent, an optional notification channel, then the first server. Each
 // step can be skipped, and so can the whole wizard. A step's save changes
 // only what the step is about.
 package welcome
@@ -36,8 +36,8 @@ type Options struct {
 type step int
 
 const (
-	stepNotify step = iota
-	stepAgent
+	stepAgent step = iota
+	stepNotify
 	stepServer
 	steps
 )
@@ -74,10 +74,10 @@ func (p *Page) View(c *ui.Context) {
 			})
 			kit.Muted(c, fmt.Sprintf("Step %d of %d", p.step+1, steps))
 			switch p.step {
-			case stepNotify:
-				p.notifyView(c)
 			case stepAgent:
 				p.agentView(c)
+			case stepNotify:
+				p.notifyView(c)
 			case stepServer:
 				p.serverView(c)
 			}
@@ -94,7 +94,7 @@ func (p *Page) heading(c *ui.Context, title, about string) {
 }
 
 func (p *Page) notifyView(c *ui.Context) {
-	p.heading(c, "Notifications", "Where VPSGoGo tells you a server is down or a renewal is due. Make a bot or webhook just for VPSGoGo: a copy of its token is kept on each server.")
+	p.heading(c, "Notifications (optional)", "Where VPSGoGo tells you a server is down or a renewal is due. You can set this up later in Settings. Make a bot or webhook just for VPSGoGo: a copy of its token is kept on each server.")
 	if have := p.o.Store.Settings.Channels; len(have) > 0 {
 		names := make([]string, len(have))
 		for i, ch := range have {
