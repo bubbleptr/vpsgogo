@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -11,7 +12,9 @@ import (
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/async"
 	"github.com/bubbleptr/vpsgogo/packages/core/fleet"
 	"github.com/bubbleptr/vpsgogo/packages/core/monitoring"
+	"github.com/bubbleptr/vpsgogo/packages/core/provisioning"
 	"github.com/bubbleptr/vpsgogo/packages/core/renewal"
+	"github.com/bubbleptr/vpsgogo/packages/core/sshx"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -352,16 +355,58 @@ func TestInstallMonitoringOnAnImportedServer(t *testing.T) {
 
 func TestFailedInstallOffersRetry(t *testing.T) {
 	g := importedRig(t)
-	g.b.InstallErr = errors.New("sshx: the ssh-agent holds no keys; load yours with ssh-add")
+	g.b.InstallErr = errors.New("systemctl: gogo-agent failed to start")
 	g.click("Install monitoring")
 	g.flush()
 	g.click("Trust and install")
 	g.flush()
-	g.want("agent: failed", "load yours with ssh-add")
+	g.want("agent: failed", "gogo-agent failed to start")
 	g.click("Retry install")
 	g.flush()
 	if srv, _ := g.s.Server("srv-1"); srv.User != fleet.OpsUser {
 		t.Fatalf("retry did not install: %+v", srv)
+	}
+}
+
+// With no key in the ssh-agent, the install stops before it connects,
+// says what to do, and goes on once the key is loaded.
+func TestInstallWaitsForAKeyInTheSSHAgent(t *testing.T) {
+	g := importedRig(t)
+	g.b.AgentErr = sshx.ErrAgentEmpty
+	g.click("Install monitoring")
+	g.flush()
+	g.want("Your ssh-agent holds no keys", "ssh-add")
+	if g.b.Count("Probe") != 0 {
+		t.Fatal("connected to the server with nothing to log in with")
+	}
+	g.b.AgentErr = nil
+	g.click("Check again")
+	g.flush()
+	g.want(g.b.Fingerprint)
+}
+
+// A login the server refuses, or a user without password-less sudo, is
+// told as what to fix, and the install can be retried.
+func TestFailedInstallSaysWhatToFix(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"refused", fmt.Errorf("provisioning: connect as ubuntu: %w", errors.New("ssh: handshake failed: ssh: unable to authenticate, attempted methods [none publickey]")),
+			"None of the keys in your ssh-agent logs in as ubuntu@198.51.100.4"},
+		{"no sudo", fmt.Errorf("%w: exit status 1", provisioning.ErrNoSudo),
+			"ubuntu needs password-less sudo"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			g := importedRig(t)
+			g.b.InstallErr = c.err
+			g.click("Install monitoring")
+			g.flush()
+			g.click("Trust and install")
+			g.flush()
+			g.want(c.want, "Retry install")
+		})
 	}
 }
 

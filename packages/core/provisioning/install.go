@@ -8,6 +8,10 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
+// ErrNoSudo means the user an imported server logs in as is neither root
+// nor allowed password-less sudo, which installing monitoring needs.
+var ErrNoSudo = errors.New("provisioning: the login user needs password-less sudo")
+
 // monitoringPackages is all InstallMonitoring may install: gogo's sudo.
 var monitoringPackages = []string{"sudo"}
 
@@ -61,7 +65,7 @@ func (p *Provisioner) InstallMonitoring(ctx context.Context, id string, auth ssh
 	h := &remote{s: first, root: srv.User == "root", log: log}
 	if !h.root {
 		if _, err := h.run(ctx, "true"); err != nil {
-			return fmt.Errorf("provisioning: %s needs password-less sudo to install monitoring: %w", srv.User, err)
+			return fmt.Errorf("%w (%s): %v", ErrNoSudo, srv.User, err)
 		}
 	}
 

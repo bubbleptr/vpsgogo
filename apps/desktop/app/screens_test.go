@@ -18,6 +18,7 @@ import (
 	"github.com/bubbleptr/vpsgogo/packages/core/monitoring"
 	"github.com/bubbleptr/vpsgogo/packages/core/notify"
 	"github.com/bubbleptr/vpsgogo/packages/core/renewal"
+	"github.com/bubbleptr/vpsgogo/packages/core/sshx"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -174,14 +175,12 @@ var scenes = []scene{
 		s.click("Install monitoring")
 		s.flush()
 	}},
-	{"server-install-failed", func(s *shot) {
-		s.b.InstallErr = errors.New("sshx: the ssh-agent holds no keys; load yours with ssh-add")
+	{"server-install-no-key", func(s *shot) {
+		s.b.AgentErr = sshx.ErrAgentEmpty
 		s.reveal("Open osaka")
 		s.click("Open osaka")
 		s.flush()
 		s.click("Install monitoring")
-		s.flush()
-		s.click("Trust and install")
 		s.flush()
 	}},
 	{"server-remove", func(s *shot) {

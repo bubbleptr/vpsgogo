@@ -43,6 +43,8 @@ type Backend struct {
 	// ProvisionFailAt makes the first Provision fail at this step, counted
 	// from 1; later calls succeed. 0 never fails.
 	ProvisionFailAt int
+	// AgentErr fails every CheckSSHAgent while set.
+	AgentErr error
 	// InstallErr fails the next InstallMonitoring at its agent step, once.
 	InstallErr error
 	// TestChannelErr fails every TestChannel while set.
@@ -186,6 +188,13 @@ func (b *Backend) Servers(ctx context.Context) ([]fleet.Server, error) {
 	defer b.mu.Unlock()
 	b.record("Servers")
 	return slices.Clone(b.servers), nil
+}
+
+func (b *Backend) CheckSSHAgent(ctx context.Context) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.record("CheckSSHAgent")
+	return b.AgentErr
 }
 
 func (b *Backend) Probe(ctx context.Context, host string, port int) (string, error) {

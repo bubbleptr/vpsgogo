@@ -112,6 +112,29 @@ Ask the user whether they already have servers that are not in VPSGoGo yet. If n
 
 Adding only stores a record. VPSGoGo does not connect to the server. Renewal dates and costs show at once. For metrics, the user opens the server in VPSGoGo and clicks to install monitoring; you can't do that for them.
 
+6. Check that monitoring can be installed on the servers you added. The user installs it by clicking in VPSGoGo, which then logs in as the registered user **only with the keys in the user's ssh-agent** (`SSH_AUTH_SOCK`). It never reads key files or `~/.ssh/config`, so a server the user reaches with `ssh <alias>` may still fail in VPSGoGo. Ask the user before you connect to their servers. These checks change nothing.
+
+   First, see whether the ssh-agent holds a key:
+
+   ```sh
+   ssh-add -l
+   ```
+
+   If it says the agent has no identities, stop and tell the user. They should load the key they use for these servers themselves, since it may ask for a passphrase you can't type: `ssh-add ~/.ssh/<key>`. On macOS, `--apple-use-keychain` keeps the passphrase in the keychain, and after a restart `ssh-add --apple-load-keychain` loads the key again. Check again once they have done it.
+
+   Then, for each server you added, log in the way VPSGoGo will: the registered user, host and port, with the agent's keys only and without the user's SSH config (`-F /dev/null`). Use `true` for root and `sudo -n true` for any other user:
+
+   ```sh
+   ssh -F /dev/null -o BatchMode=yes -o IdentityFile=none -p 22 ubuntu@203.0.113.7 'sudo -n true'
+   ```
+
+   - Exit code 0: ready. Tell the user to click **Install monitoring** on that server in VPSGoGo.
+   - `Permission denied (publickey)`: none of the agent's keys logs in as that user. The user loads the right key with `ssh-add`.
+   - `sudo: a password is required`, or `sudo: command not found` for a user who isn't root: installing needs root or password-less sudo for that user. Tell the user. Don't change sudo on the server yourself.
+   - `Host key verification failed`: the host is not in `~/.ssh/known_hosts`. Tell the user. Don't accept the key for them. VPSGoGo shows the fingerprint for them to confirm anyway.
+
+   Report the result for each server in your table.
+
 ## 6. Try it and report
 
 Run `vpsgogo servers` (or `'<exe>' servers`), or call the `list_servers` tool if it is already loaded. Then tell the user:
