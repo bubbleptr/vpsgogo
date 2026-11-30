@@ -274,3 +274,39 @@ func TestNoSetupPromptForATemporaryCopy(t *testing.T) {
 		}
 	}
 }
+
+// Save stays in view on a page longer than the window: the page holds a
+// draft until it.
+func TestSaveIsInViewOnALongPage(t *testing.T) {
+	g := newRig(t, services.Settings{RemindHour: 9, Channels: []notify.ChannelConfig{
+		{Type: "webhook", URL: hookURL}, {Type: "webhook", URL: hookURL}, {Type: "webhook", URL: hookURL}}})
+	g.tt.SetSize(1000, 600)
+	g.tt.Frame()
+	r, ok := g.tt.Find("Save")
+	if !ok || r.Y+r.H > 600 {
+		t.Fatalf("Save at %+v in a 600-high window", r)
+	}
+}
+
+// What Save answers shows in view, however far down the page the user
+// scrolled before saving.
+func TestSaveErrorIsInViewAfterScrolling(t *testing.T) {
+	g := newRig(t, services.Settings{RemindHour: 9, Channels: []notify.ChannelConfig{
+		{Type: "webhook", URL: hookURL}, {Type: "webhook", URL: hookURL}, {Type: "webhook", URL: hookURL}}})
+	g.tt.SetSize(1000, 600)
+	g.typeInto("Timezone", "Mars/Olympus")
+	g.tt.Scroll(500, 400, 0, 2000)
+	g.tt.Frame()
+	g.click("Save")
+	var r ui.Rect
+	ok := false
+	for _, s := range g.tt.Texts() {
+		if strings.HasPrefix(s, `Unknown timezone "Mars/Olympus"`) {
+			r, ok = g.tt.Find(s)
+		}
+	}
+	// A text the scroll clips out of view has no width.
+	if !ok || r.W == 0 || r.Y < 0 || r.Y+r.H > 600 {
+		t.Fatalf("error at %+v (found %v) in a 600-high window; texts %q", r, ok, g.tt.Texts())
+	}
+}

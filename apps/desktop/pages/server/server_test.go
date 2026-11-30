@@ -104,6 +104,18 @@ func TestStreamedSampleUpdatesReadouts(t *testing.T) {
 	}
 }
 
+// The page says which alert fires, and shows the disks it may be about.
+func TestFiringAlertAndDisksShow(t *testing.T) {
+	g := newRig(t)
+	g.b.SetHistory("srv-1", monitoring.Sample{Time: now.Add(-time.Minute), CPU: 5, MemUsed: 95, MemTotal: 100,
+		Disks: []monitoring.Disk{{Mount: "/", Used: 11 << 30, Total: 40 << 30}}})
+	g.open()
+	if _, ok := g.tt.Find("Memory 95%"); !ok {
+		t.Fatalf("no alert label among %q", g.tt.Texts())
+	}
+	g.want("Disk / 28%", "11.0 GB / 40.0 GB")
+}
+
 func TestRangeTabsReloadHistory(t *testing.T) {
 	g := newRig(t)
 	g.open()
@@ -192,10 +204,18 @@ func TestOneTimePlanRenewRefused(t *testing.T) {
 	g.want(renewal.ErrOneTime.Error())
 }
 
-func TestDeletePlan(t *testing.T) {
+func TestDeletePlanAsksFirst(t *testing.T) {
 	g := newRig(t, monthly)
 	g.open()
 	g.click("Delete plan")
+	g.want("Delete web-1's plan?")
+	g.click("Cancel")
+	g.flush()
+	if _, ok := g.b.Plan("srv-1"); !ok || g.b.Count("DeletePlan") != 0 {
+		t.Fatal("deleted after Cancel")
+	}
+	g.click("Delete plan")
+	g.click("Delete")
 	g.flush()
 	g.want("No plan")
 	if _, ok := g.b.Plan("srv-1"); ok {
@@ -301,6 +321,7 @@ func TestDeleteThatDidNotSyncRetriesTheDelete(t *testing.T) {
 	g.open()
 	g.b.SyncErr = errors.New("web-1: connection refused")
 	g.click("Delete plan")
+	g.click("Delete")
 	g.flush()
 	g.want("No plan", "Saved, but the agent wasn't updated")
 	g.b.SyncErr = nil

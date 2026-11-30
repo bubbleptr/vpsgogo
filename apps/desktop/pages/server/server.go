@@ -64,8 +64,11 @@ type Page struct {
 	planBusy bool
 	// planWarn says a plan change was stored but did not reach the agent;
 	// resync retries only the sync.
-	planWarn   string
-	resync     func(ctx context.Context) error
+	planWarn string
+	resync   func(ctx context.Context) error
+	// deleting and confirming ask before deleting the plan and removing
+	// the server.
+	deleting   bool
 	confirming bool
 	removeErr  string
 	inst       *install // installing monitoring, once asked
@@ -200,8 +203,17 @@ func (p *Page) monitored() bool {
 }
 
 func (p *Page) metrics(c *ui.Context) {
-	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "Monitoring").FontSize(kit.Rem(c, 17)).FontWeight(700).Grow(1)
+	ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, "Monitoring").FontSize(kit.Rem(c, 17)).FontWeight(700)
+		// What the default rules find firing, as the dashboard's card says.
+		// In a row of its own, which centers it on the heading: a label
+		// aligns itself to the start.
+		ui.Row(c).Wrap().Gap(8).Children(func() {
+			for _, a := range monitoring.Active(p.samples, monitoring.DefaultRules()) {
+				theme.Label(c, theme.Bad, a)
+			}
+		})
+		ui.Spacer(c)
 		if ui.Tabs(c, &p.rng, Ranges[0].Label, Ranges[1].Label, Ranges[2].Label).Changed() {
 			p.loadHistory()
 		}
@@ -257,6 +269,23 @@ func (p *Page) metrics(c *ui.Context) {
 			legend(c, out.color, "out")
 		})
 	}, in, out)
+	disks(c, last.Disks)
+}
+
+// disks is each disk's use in the latest sample: what the disk alert is
+// about, which changes too slowly to chart.
+func disks(c *ui.Context, ds []monitoring.Disk) {
+	if len(ds) == 0 {
+		return
+	}
+	kit.Card(c).Children(func() {
+		for _, d := range ds {
+			ui.Row(c).Wrap().Gap(8).Children(func() {
+				ui.Text(c, fmt.Sprintf("Disk %s %.0f%%", d.Mount, format.Percent(d.Used, d.Total))).FontWeight(600)
+				kit.Muted(c, format.Bytes(d.Used)+" / "+format.Bytes(d.Total))
+			})
+		}
+	})
 }
 
 // line is one series of a chart: a figure of each sample, in a color,
@@ -360,10 +389,20 @@ func (p *Page) plan(c *ui.Context) {
 			if ui.Button(c, "Mark renewed").Disabled(p.planBusy).Clicked() {
 				p.renew()
 			}
-			if ui.Button(c, "Delete plan").Disabled(p.planBusy).Clicked() {
-				p.deletePlan()
+			// Apart from the others, which it is not one of.
+			ui.Spacer(c)
+			if kit.DangerButton(c, "Delete plan").Disabled(p.planBusy).Clicked() {
+				p.deleting = true
 			}
 		})
+	}
+	name := p.id
+	if srv, ok := p.o.Store.Server(p.id); ok {
+		name = srv.Name
+	}
+	// Cancel is the default, which Enter clicks: Delete must be chosen.
+	if ui.AlertDialog(c, &p.deleting, "Delete "+name+"'s plan?", "VPSGoGo stops reminding you to renew it. You can't undo this.", "Delete", "Cancel") == 0 {
+		p.deletePlan()
 	}
 	if p.planMsg != "" {
 		ui.Text(c, p.planMsg).TextColor(theme.Text(c, theme.Good))
@@ -445,7 +484,7 @@ func (p *Page) deletePlan() {
 func (p *Page) remove(c *ui.Context, srv fleet.Server) {
 	name := srv.Name
 	ui.Divider(c)
-	if ui.Button(c, "Remove server").AlignSelf(ui.Start).Clicked() {
+	if kit.DangerButton(c, "Remove server").AlignSelf(ui.Start).Clicked() {
 		p.confirming = true
 	}
 	if p.removeErr != "" {
@@ -458,7 +497,8 @@ func (p *Page) remove(c *ui.Context, srv fleet.Server) {
 	case srv.Imported:
 		msg = "VPSGoGo forgets this server and its plan. The server keeps running with its own login settings."
 	}
-	if ui.AlertDialog(c, &p.confirming, "Remove "+name+"?", msg, "Cancel", "Remove") == 1 {
+	// Cancel is the default, which Enter clicks: Remove must be chosen.
+	if ui.AlertDialog(c, &p.confirming, "Remove "+name+"?", msg, "Remove", "Cancel") == 0 {
 		id, gen := p.id, p.gen
 		p.o.Runner.Go(func(post func(func())) {
 			err := p.o.Backend.RemoveServer(context.Background(), id)

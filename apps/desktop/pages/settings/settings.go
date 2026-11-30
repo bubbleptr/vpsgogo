@@ -67,41 +67,51 @@ func (p *Page) Open() {
 
 // View builds the page.
 func (p *Page) View(c *ui.Context) {
-	ui.Scroll(c).Fill().Children(func() {
-		ui.Column(c).Padding(24).Gap(16).MaxWidth(760).Children(func() {
-			ui.Text(c, "Preferences").FontSize(kit.Rem(c, 24)).FontWeight(700)
-			kit.Card(c).Children(func() {
-				ui.Form(c, func() {
-					ui.Field(c, "Timezone", func() { ui.TextInput(c, &p.timezone).Placeholder("System") }).
-						Description("Such as Asia/Shanghai. Renewal dates and reminders follow it.")
-					ui.Field(c, "Remind at hour", func() { ui.NumberInput(c, &p.hour, 0, 23, 1) })
-				})
-			})
-			p.channelsView(c)
-			p.mcpView(c)
-			ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
-				if kit.GlassButton(c, "Save").Disabled(p.busy).Clicked() {
-					p.save()
-				}
-				if p.msg != "" {
-					ui.Text(c, p.msg).TextColor(theme.Text(c, theme.Good))
-				}
+	// The page is a draft until Save, so Save stays above the scroll, in
+	// view however long the page.
+	ui.Column(c).Fill().Children(func() {
+		ui.Row(c).Wrap().Gap(12).Padding(24, 24, 8, 24).MaxWidth(760).AlignItems(ui.Center).Shrink(0).Children(func() {
+			ui.Text(c, "Preferences").FontSize(kit.Rem(c, 24)).FontWeight(700).Grow(1)
+			if p.msg != "" {
+				ui.Text(c, p.msg).TextColor(theme.Text(c, theme.Good))
+			}
+			if kit.GlassButton(c, "Save").Disabled(p.busy).Clicked() {
+				p.save()
+			}
+		})
+		// What Save answered, in view beside it.
+		if p.warn != "" || p.err != "" {
+			ui.Column(c).Gap(8).Padding(0, 24, 8, 24).MaxWidth(760).Shrink(0).Children(func() {
 				if p.warn != "" {
-					ui.Text(c, p.warn).TextColor(theme.Text(c, theme.Warn))
-					if ui.Button(c, "Retry sync").Disabled(p.busy).Clicked() {
-						p.send(p.unsynced)
-					}
+					ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, p.warn).TextColor(theme.Text(c, theme.Warn)).Shrink(1).Wrap()
+						if ui.Button(c, "Retry sync").Disabled(p.busy).Clicked() {
+							p.send(p.unsynced)
+						}
+					})
 				}
 				if p.err != "" {
-					ui.Text(c, p.err).TextColor(theme.Text(c, theme.Bad))
+					ui.Text(c, p.err).TextColor(theme.Text(c, theme.Bad)).Wrap()
 				}
 			})
-			ui.Divider(c)
-			kit.Muted(c, fmt.Sprintf("VPSGoGo v%s · %s/%s", p.o.Info.Version, p.o.Info.OS, p.o.Info.Arch)).FontSize(kit.Rem(c, 12))
+		}
+		ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
+			ui.Column(c).Padding(8, 24, 24, 24).Gap(16).MaxWidth(760).Children(func() {
+				kit.Card(c).Children(func() {
+					ui.Form(c, func() {
+						ui.Field(c, "Timezone", func() { ui.TextInput(c, &p.timezone).Placeholder("System") }).
+							Description("Such as Asia/Shanghai. Renewal dates and reminders follow it.")
+						ui.Field(c, "Remind at hour", func() { ui.NumberInput(c, &p.hour, 0, 23, 1) })
+					})
+				})
+				p.channelsView(c)
+				p.mcpView(c)
+				ui.Divider(c)
+				kit.Muted(c, fmt.Sprintf("VPSGoGo v%s · %s/%s", p.o.Info.Version, p.o.Info.OS, p.o.Info.Arch)).FontSize(kit.Rem(c, 12))
+			})
 		})
 	})
 }
-
 func (p *Page) channelsView(c *ui.Context) {
 	ui.Text(c, "Notification channels").FontSize(kit.Rem(c, 17)).FontWeight(700)
 	kit.Muted(c, "Make a bot or webhook just for VPSGoGo: a copy of its token is kept on each server.").Wrap()

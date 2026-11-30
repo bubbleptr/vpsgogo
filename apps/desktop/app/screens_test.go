@@ -194,6 +194,18 @@ var scenes = []scene{
 		s.reveal("Remove server")
 		s.click("Remove server")
 	}},
+	{"server-delete-plan", func(s *shot) {
+		s.reveal("Open web-1")
+		s.click("Open web-1")
+		s.flush()
+		s.reveal("Delete plan")
+		s.click("Delete plan")
+	}},
+	{"server-alert", func(s *shot) {
+		s.reveal("Open vpn-1")
+		s.click("Open vpn-1")
+		s.flush()
+	}},
 	{"wizard-cycle-open", func(s *shot) {
 		s.click("Add server")
 		s.typeInto("Host", "203.0.113.9")

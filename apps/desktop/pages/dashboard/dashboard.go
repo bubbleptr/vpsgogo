@@ -228,10 +228,14 @@ func (st *status) state() (theme.Status, string) {
 	return theme.Idle, "unknown"
 }
 
-// firing reports whether the server's recent samples breach the default
-// alert rules. An offline server's samples are too old to say.
-func (st *status) firing() bool {
-	return st.fails < OfflineAfter && monitoring.Breached(st.recent, monitoring.DefaultRules())
+// firing is the alerts the server's recent samples breach under the
+// default rules, as "Disk / 92%". An offline server's samples are too old
+// to say.
+func (st *status) firing() []string {
+	if st.fails >= OfflineAfter {
+		return nil
+	}
+	return monitoring.Active(st.recent, monitoring.DefaultRules())
 }
 
 // keep adds a poll's samples to recent, and drops those older than the
@@ -281,7 +285,7 @@ func (p *Page) summary(c *ui.Context, servers []fleet.Server) {
 		case "offline":
 			offline++
 		}
-		if st.firing() {
+		if len(st.firing()) > 0 {
 			firing = append(firing, s.Name)
 		}
 	}
@@ -349,13 +353,16 @@ func (p *Page) card(c *ui.Context, s fleet.Server) {
 	st := p.statusOf(s.ID)
 	monitored := s.User == fleet.OpsUser
 	kit.Card(c).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, s.Name).FontSize(kit.Rem(c, 15)).FontWeight(700).Grow(1).Shrink(1)
 			switch {
 			case !monitored:
 				theme.Label(c, theme.Idle, "Not set up")
-			case st.firing():
-				theme.Label(c, theme.Bad, "Alert firing")
+			default:
+				// Each alert by what fired, so the card says where to look.
+				for _, a := range st.firing() {
+					theme.Label(c, theme.Bad, a)
+				}
 			}
 			if monitored {
 				color, label := st.state()

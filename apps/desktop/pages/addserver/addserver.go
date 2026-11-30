@@ -61,9 +61,11 @@ type Page struct {
 	// once setup succeeds or the wizard is left.
 	password string
 
-	busy        bool
-	err         string
-	fingerprint string
+	busy bool
+	err  string
+	// hostErr and portErr say what is wrong with the field, under it.
+	hostErr, portErr string
+	fingerprint      string
 	// probed is the host:port fingerprint belongs to; setup adds that
 	// server, whatever the fields say since.
 	probed target
@@ -115,8 +117,8 @@ func (p *Page) serverStep(c *ui.Context) {
 	ui.Form(c, func() {
 		ui.Field(c, "Name", func() { ui.TextInput(c, &p.name).Placeholder("Optional") })
 		// The target stays as probed until the probe returns.
-		ui.Field(c, "Host", func() { ui.TextInput(c, &p.host).Placeholder("IP address or host name").Disabled(p.busy) })
-		ui.Field(c, "Port", func() { ui.NumberInput(c, &p.port, 0, 999999, 1).Disabled(p.busy) })
+		ui.Field(c, "Host", func() { ui.TextInput(c, &p.host).Placeholder("IP address or host name").Disabled(p.busy) }).Error(p.hostErr)
+		ui.Field(c, "Port", func() { ui.NumberInput(c, &p.port, 0, 999999, 1).Disabled(p.busy) }).Error(p.portErr)
 		ui.Field(c, "Provider", func() { ui.TextInput(c, &p.provider).Placeholder("Optional") })
 		ui.Field(c, "Root password", func() { ui.TextInput(c, &p.password).Password() })
 	})
@@ -132,12 +134,14 @@ func (p *Page) serverStep(c *ui.Context) {
 
 func (p *Page) connect() {
 	host := strings.TrimSpace(p.host)
-	switch {
-	case host == "":
-		p.err = "Enter the server's IP address or host name."
-		return
-	case p.port < 1 || p.port > 65535 || p.port != float64(int(p.port)):
-		p.err = "The port must be between 1 and 65535."
+	p.err, p.hostErr, p.portErr = "", "", ""
+	if host == "" {
+		p.hostErr = "Enter the server's IP address or host name."
+	}
+	if p.port < 1 || p.port > 65535 || p.port != float64(int(p.port)) {
+		p.portErr = "The port must be between 1 and 65535."
+	}
+	if p.hostErr != "" || p.portErr != "" {
 		return
 	}
 	p.err, p.busy = "", true

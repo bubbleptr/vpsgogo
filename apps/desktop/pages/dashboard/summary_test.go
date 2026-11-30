@@ -38,13 +38,13 @@ func TestSummaryCountsOnlyTheFleet(t *testing.T) {
 }
 
 // A server whose latest samples breach the default rules counts as an
-// alert firing, and says so on its card.
+// alert firing, and its card names what fired.
 func TestSummaryCountsAlertsFiring(t *testing.T) {
 	g := newRig(t, web, db)
 	g.b.SetHistory("srv-1", monitoring.Sample{Time: now.Add(-10 * time.Second), CPU: 5, MemUsed: 95, MemTotal: 100})
 	g.b.SetHistory("srv-2", monitoring.Sample{Time: now.Add(-10 * time.Second), CPU: 5, MemUsed: 10, MemTotal: 100})
 	g.flush()
-	g.want("1 firing", "Alert firing")
+	g.want("1 firing", "Memory 95%")
 }
 
 // CPU fires only after it stays high for the rule's five minutes, which
@@ -61,7 +61,7 @@ func TestSummaryKeepsSamplesAcrossPollsForCPU(t *testing.T) {
 		g.tt.Advance(PollEvery)
 		at = at.Add(PollEvery)
 	}
-	g.want("1 firing", "Alert firing")
+	g.want("1 firing", "CPU 97% for")
 }
 
 func TestSummaryNoAlertsAndNothingDue(t *testing.T) {
@@ -107,5 +107,5 @@ func TestSummaryShowsALongCPUAlertOnFirstLoad(t *testing.T) {
 	}
 	g.b.SetHistory("srv-1", hist...)
 	g.flush()
-	g.want("1 firing", "Alert firing")
+	g.want("1 firing", "CPU 95% for")
 }
