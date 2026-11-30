@@ -373,27 +373,32 @@ func hostLine(s fleet.Server) string {
 	return addr
 }
 
-// grid lays out tiles in as many equal columns as fit tiles at least min
-// rem wide. The columns follow the width the grid had in the last frame;
-// where that changed, the next frame lays them out again.
+// grid lays out tiles in equal columns: as many as fit tiles least rem
+// wide, and no more than there are tiles. The columns follow the width the
+// grid had in the last frame; where that changed, the next frame lays them
+// out again.
 type grid struct {
 	h       ui.Handle
 	w       float32 // the width the columns were counted from
+	window  float32 // the window's width then
 	counted bool    // w is a frame's, not the zero before the first
 }
 
-func (g *grid) view(c *ui.Context, min float32, n int, tile func(i int)) {
+func (g *grid) view(c *ui.Context, least float32, n int, tile func(i int)) {
 	const gap = 12
+	// The grid's width is the last frame's; a window that has since
+	// changed size asks for one more frame to count it again.
 	w := g.h.Bounds(c).W
-	if !g.counted || w != g.w {
-		g.w, g.counted = w, true
+	window, _ := c.Size()
+	if !g.counted || w != g.w || window != g.window {
+		g.w, g.window, g.counted = w, window, true
 		c.AnimationFrame()
 	}
 	cols := n
 	if w > 0 {
-		cols = int((w + gap) / (kit.Rem(c, min) + gap))
+		cols = int((w + gap) / (kit.Rem(c, least) + gap))
 	}
-	ui.Grid(c).Columns(max(cols, 1)).Gap(gap).Bind(&g.h).Children(func() {
+	ui.Grid(c).Columns(max(min(cols, n), 1)).Gap(gap).Bind(&g.h).Children(func() {
 		for i := range n {
 			tile(i)
 		}

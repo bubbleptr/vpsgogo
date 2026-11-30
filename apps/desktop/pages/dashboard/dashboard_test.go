@@ -246,3 +246,31 @@ func TestLastRowCardsKeepTheirWidth(t *testing.T) {
 		t.Fatalf("the last card ends at x=%v, the first at %v", r4, r1)
 	}
 }
+
+// Fewer tiles than fit share the row, as one server's card and the four
+// summary tiles in a wide window do.
+func TestFewTilesFillTheRow(t *testing.T) {
+	g := newRig(t, web)
+	g.flush()
+	open, _ := g.tt.AccessByRole(ui.RoleButton, "Open web-1")
+	spend, _ := g.tt.Find("Spend this month")
+	if right := open.Bounds.X + open.Bounds.W; right < 1100 {
+		t.Fatalf("the only card ends at x=%v in a window 1200 wide", right)
+	}
+	if spend.X < 850 {
+		t.Fatalf("the last summary tile starts at x=%v, leaving a column empty", spend.X)
+	}
+}
+
+// A window resized in one step lays the cards out for its new width in
+// the frame that follows, without waiting for more input.
+func TestColumnsFollowAResize(t *testing.T) {
+	g := newRig(t, web, imported)
+	g.flush()
+	g.tt.SetSize(500, 800) // one frame, as one resize event has
+	a, _ := g.tt.AccessByRole(ui.RoleButton, "Open web-1")
+	b, _ := g.tt.AccessByRole(ui.RoleButton, "Open osaka")
+	if b.Bounds.Y <= a.Bounds.Y {
+		t.Fatalf("two cards share a row 500 wide: %v, %v", a.Bounds, b.Bounds)
+	}
+}
