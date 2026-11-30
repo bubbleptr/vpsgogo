@@ -135,13 +135,7 @@ func (p *Page) runInstall(id string) {
 				srv.User, srv.HostKeyFP = fleet.OpsUser, fp
 				p.o.Store.PutServer(srv)
 			}
-			// The page may have been left and opened again since: a page
-			// showing this server starts its metrics either way.
-			if p.shown && p.id == id && p.cancel == nil {
-				p.inst = nil
-				p.loadHistory()
-				p.stream()
-			}
+			p.Installed(id)
 		})
 	})
 }
@@ -170,5 +164,16 @@ func (p *Page) installProgress(c *ui.Context, srv fleet.Server) {
 		if ui.PrimaryButton(c, "Retry install").AlignSelf(ui.Start).Clicked() {
 			p.runInstall(srv.ID)
 		}
+	}
+}
+
+// Installed starts the metrics of server id, which monitoring was just
+// installed on, if the page shows it: after its own install, which the page
+// may have been left and opened again since, or after the batch install.
+func (p *Page) Installed(id string) {
+	if p.shown && p.id == id && p.cancel == nil {
+		p.inst = nil
+		p.loadHistory()
+		p.stream()
 	}
 }

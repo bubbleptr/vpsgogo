@@ -25,6 +25,9 @@ type Options struct {
 	Store   *store.Store
 	// OnCancel leaves the page.
 	OnCancel func()
+	// OnInstalled tells of a server monitoring was just installed on, so a
+	// page showing it can start its metrics.
+	OnInstalled func(id string)
 }
 
 type state int
@@ -139,6 +142,9 @@ func (p *Page) install(rows []*row) {
 				if srv, ok := p.o.Store.Server(id); ok {
 					srv.User, srv.HostKeyFP = fleet.OpsUser, fp
 					p.o.Store.PutServer(srv)
+				}
+				if p.o.OnInstalled != nil {
+					p.o.OnInstalled(id)
 				}
 			})
 		}

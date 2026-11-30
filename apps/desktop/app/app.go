@@ -89,7 +89,8 @@ func New(o Options) *App {
 		OnRemoved: func() { a.navigate(routeDashboard) },
 	})
 	a.install = install.New(install.Options{Backend: o.Backend, Runner: o.Runner, Store: &a.store,
-		OnCancel: func() { a.navigate(routeDashboard) }})
+		OnCancel:    func() { a.navigate(routeDashboard) },
+		OnInstalled: func(id string) { a.server.Installed(id) }})
 	a.renewals = renewals.New(renewals.Options{Backend: o.Backend, Runner: o.Runner, Store: &a.store, Today: a.today})
 	a.settings = settings.New(settings.Options{Backend: o.Backend, Runner: o.Runner, Store: &a.store, Info: o.Info})
 	a.welcome = welcome.New(welcome.Options{Backend: o.Backend, Runner: o.Runner, Store: &a.store, Info: o.Info,

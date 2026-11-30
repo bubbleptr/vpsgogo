@@ -428,3 +428,24 @@ func TestDashboardInstallsMonitoringOnImportedServers(t *testing.T) {
 		t.Fatal("still offers the install with every server monitored")
 	}
 }
+
+// A server page open while the batch install finishes on its server
+// starts showing metrics, as after its own install.
+func TestBatchInstallStartsTheOpenServerPage(t *testing.T) {
+	w := &walk{t: t, b: fake.New(), r: &async.Manual{}}
+	w.b.Seed(fleet.Server{ID: "srv-1", Name: "osaka", Host: "198.51.100.4", Port: 22, User: "kieran", Imported: true})
+	a := New(Options{Backend: w.b, Runner: w.r, Now: func() time.Time { return now }})
+	w.tt = ui.NewTester(a.View, 1280, 1000)
+	w.flush()
+	w.click("Install monitoring on 1 server")
+	w.flush()
+	w.click("Trust and install on 1 server") // queued, not run yet
+	w.click("osaka")                         // the sidebar's
+	if w.b.Count("Stream") != 0 {
+		t.Fatal("streams before the install")
+	}
+	w.flush()
+	if w.b.Count("History") == 0 || w.b.Count("Stream") == 0 {
+		t.Fatal("the open server page shows no metrics after the batch install finished")
+	}
+}
