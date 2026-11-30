@@ -18,7 +18,7 @@ const (
 	hookURL = "https://hooks.example.com/s3cr3t-path"
 	botTok  = "123456:bot-token-secret"
 
-	mcpCommand = "/Applications/VPS GoGo.app/Contents/MacOS/vpsgogo mcp"
+	executable = "/Applications/VPS GoGo.app/Contents/MacOS/vpsgogo"
 )
 
 type rig struct {
@@ -33,7 +33,7 @@ type rig struct {
 func newRig(t *testing.T, saved services.Settings) *rig {
 	g := &rig{t: t, b: fake.New(), r: &async.Manual{}, s: &store.Store{Loaded: true, Settings: saved}}
 	g.p = New(Options{Backend: g.b, Runner: g.r, Store: g.s,
-		Info: services.AppInfo{Version: "0.1.0-test", OS: "darwin", Arch: "arm64", MCPCommand: mcpCommand}})
+		Info: services.AppInfo{Version: "0.1.0-test", OS: "darwin", Arch: "arm64", Executable: executable}})
 	g.p.Open()
 	g.tt = ui.NewTester(g.p.View, 1200, 1400)
 	return g
@@ -169,27 +169,38 @@ func TestSMTPRecipients(t *testing.T) {
 	}
 }
 
-func TestMCPSwitchShowsHowToConnectAndSaves(t *testing.T) {
+func TestMCPSwitchShowsTheSetupPromptAndSaves(t *testing.T) {
 	g := newRig(t, services.Settings{RemindHour: 9})
 	const label = "Let my agent use VPSGoGo"
-	const line = "claude mcp add vpsgogo -- '/Applications/VPS GoGo.app/Contents/MacOS/vpsgogo' mcp"
+	prompt := SetupPrompt(executable)
 	if a, ok := g.tt.AccessByRole(ui.RoleSwitch, label); !ok || a.Checked {
 		t.Fatalf("the switch is not there and off: %+v %v", a, ok)
 	}
-	if g.tt.HasText(line) {
-		t.Fatal("shows how to connect while off")
+	if g.tt.HasText(prompt) {
+		t.Fatal("shows the setup prompt while off")
 	}
 	g.click(label)
 	if a, _ := g.tt.AccessByRole(ui.RoleSwitch, label); !a.Checked {
 		t.Fatal("the switch did not turn on")
 	}
-	g.want("'/Applications/VPS GoGo.app/Contents/MacOS/vpsgogo' mcp", line)
-	g.click("Copy Claude Code command")
+	g.want(prompt)
+	g.click("Copy prompt")
 	g.click("Save")
 	g.flush()
 	g.want("Settings saved")
 	if !g.b.SavedSettings().MCP || !g.s.Settings.MCP {
 		t.Fatalf("saved %+v", g.b.SavedSettings())
+	}
+}
+
+// The prompt is all the agent gets: the guide to read and this computer's
+// executable, quoted so that a path with spaces survives being pasted.
+func TestSetupPromptNamesTheGuideAndTheExecutable(t *testing.T) {
+	p := SetupPrompt(executable)
+	for _, want := range []string{SetupGuide, "'" + executable + "'"} {
+		if !strings.Contains(p, want) {
+			t.Errorf("the prompt lacks %q:\n%s", want, p)
+		}
 	}
 }
 

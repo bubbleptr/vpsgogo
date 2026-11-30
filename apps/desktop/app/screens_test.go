@@ -185,7 +185,7 @@ var scenes = []scene{
 		s.click("Let my agent use VPSGoGo")
 		s.tt.Advance(time.Second) // the switch's thumb slides over
 		s.flush()
-		s.reveal("Copy Claude Code command")
+		s.reveal("Copy prompt")
 	}},
 }
 
@@ -222,7 +222,7 @@ func render(t *testing.T, sc scene, dark bool, w, h int) *image.RGBA {
 	}
 	a := New(Options{Backend: s.b, Runner: s.r, Now: func() time.Time { return now },
 		Info: services.AppInfo{Version: "0.5.0", OS: "darwin", Arch: "arm64",
-			MCPCommand: "/Applications/VPSGoGo.app/Contents/MacOS/VPSGoGo mcp"}})
+			Executable: "/Applications/VPSGoGo.app/Contents/MacOS/VPSGoGo"}})
 	s.tt = ui.NewTesterWith(a.View, w, h, ui.TesterOptions{Dark: dark})
 	s.tt.SetScale(2)
 	s.flush()

@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/bubbleptr/vpsgogo/apps/desktop/app"
+	"github.com/bubbleptr/vpsgogo/apps/desktop/cli"
 	agentbin "github.com/bubbleptr/vpsgogo/apps/desktop/embed"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/services"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/services/mcpserver"
@@ -22,6 +23,9 @@ var version = "0.1.0-dev"
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "mcp" {
 		os.Exit(mcpBridge())
+	}
+	if len(os.Args) > 1 && cli.IsCommand(os.Args[1]) {
+		os.Exit(runCLI(os.Args[1:]))
 	}
 	mygo.App.WhenReady(func() {
 		dir, err := mygo.App.Path(mygo.PathUserData)
@@ -82,4 +86,14 @@ func mcpBridge() int {
 		return 1
 	}
 	return 0
+}
+
+// runCLI is `vpsgogo <command>`: it asks the running app and prints JSON.
+func runCLI(args []string) int {
+	sock, err := mcpserver.SocketPath()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "vpsgogo:", err)
+		return cli.ExitNotRunning
+	}
+	return cli.Run(context.Background(), sock, args, os.Stdout, os.Stderr)
 }

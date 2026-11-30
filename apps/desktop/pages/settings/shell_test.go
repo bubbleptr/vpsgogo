@@ -6,16 +6,16 @@ import (
 	"testing"
 )
 
-// The copied command must give the shell the executable's path unchanged,
-// whatever the folder the app sits in is called.
-func TestShellCommandQuotesThePath(t *testing.T) {
+// The prompt's path must reach the shell unchanged, whatever the folder the
+// app sits in is called.
+func TestShellQuoteKeepsThePath(t *testing.T) {
 	for _, exe := range []string{
 		"/Applications/VPSGoGo.app/Contents/MacOS/VPSGoGo",
 		"/Applications/VPS GoGo.app/Contents/MacOS/VPSGoGo",
 		"/Applications/VPSGoGo(beta).app/Contents/MacOS/VPSGoGo",
 		"/Users/a/it's $HOME; `x`/VPSGoGo",
 	} {
-		cmd := shellCommand(exe + " mcp")
+		cmd := shellQuote(exe) + " mcp"
 		out, err := exec.Command("sh", "-c", "printf '%s\\n' "+cmd).Output()
 		if err != nil {
 			t.Fatalf("%s: %v", cmd, err)

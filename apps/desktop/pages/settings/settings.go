@@ -1,7 +1,8 @@
 // Package settings is the settings page: the user's timezone and reminder
 // hour, notification channels with a test message each, and the switch for
-// the MCP server with how to connect an agent to it (docs/SPEC.md §4.3,
-// §4.4, §4.5.1). Secrets go in password inputs and are never shown as text.
+// the MCP server with a prompt that has the user's agent set itself up
+// (docs/SPEC.md §4.3, §4.4, §4.5). Secrets go in password inputs and are
+// never shown as text.
 package settings
 
 import (
@@ -56,6 +57,9 @@ func (ch *channel) config() notify.ChannelConfig {
 	}
 	return cfg
 }
+
+// SetupGuide is what the setup prompt sends the agent to read.
+const SetupGuide = "https://raw.githubusercontent.com/bubbleptr/vpsgogo/main/docs/agent-setup.md"
 
 // Page is the settings page's state: a draft of the settings until Save.
 type Page struct {
@@ -238,37 +242,36 @@ func (p *Page) mcpView(c *ui.Context) {
 		if !p.mcp {
 			return
 		}
-		cmd := p.o.Info.MCPCommand
-		if cmd == "" {
-			kit.Muted(c, "The command to connect is unavailable: VPSGoGo could not find its own executable.").Wrap()
+		exe := p.o.Info.Executable
+		if exe == "" {
+			kit.Muted(c, "The setup prompt is unavailable: VPSGoGo could not find its own executable.").Wrap()
 			return
 		}
+		prompt := SetupPrompt(exe)
 		ui.Divider(c)
-		connect(c, "Connect any agent with this command", shellCommand(cmd), "Copy command")
-		connect(c, "Claude Code", "claude mcp add vpsgogo -- "+shellCommand(cmd), "Copy Claude Code command")
+		ui.Text(c, "Set up your agent").FontWeight(600)
+		kit.Muted(c, "Paste this into Claude Code, Codex, Antigravity, Cursor or any other agent. It reads the setup guide, then adds VPSGoGo and the vpsgogo command, asking you before it changes anything.").Wrap()
+		ui.Text(c, prompt).Selectable().Wrap()
+		ui.Row(c).Children(func() {
+			if ui.Button(c, "Copy prompt").Clicked() {
+				c.WriteClipboard(prompt)
+			}
+		})
 	})
 }
 
-// connect shows a command to run, selectable, with a button copying it.
-func connect(c *ui.Context, title, cmd, copyLabel string) {
-	kit.Muted(c, title)
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, cmd).Font("monospace").Selectable().Wrap().Grow(1)
-		if ui.Button(c, "Copy").Label(copyLabel).Clicked() {
-			c.WriteClipboard(cmd)
-		}
-	})
+// SetupPrompt is what the user gives their agent: the guide to follow and
+// the one thing it cannot know, where this app's executable is.
+func SetupPrompt(exe string) string {
+	return "Set up VPSGoGo for me. It is an app on this computer that manages my VPS servers and lets agents like you read them.\n\n" +
+		"Follow the steps in " + SetupGuide + "\n\n" +
+		"VPSGoGo's executable on this computer is:\n" + shellQuote(exe) + "\n\n" +
+		"Ask me before you change any configuration file, and tell me what you set up when you are done."
 }
 
-// shellCommand is cmd, the executable's path and then its argument, as a
-// shell runs it: the path quoted when it has a space.
-func shellCommand(cmd string) string {
-	exe, arg := cmd, ""
-	if i := strings.LastIndex(cmd, " "); i >= 0 {
-		exe, arg = cmd[:i], cmd[i:]
-	}
-	// Always quoted: a folder name may hold any character the shell reads.
-	return "'" + strings.ReplaceAll(exe, "'", `'\''`) + "'" + arg
+// shellQuote quotes a path for the shell, whatever characters it holds.
+func shellQuote(path string) string {
+	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
 }
 
 func (p *Page) save() {

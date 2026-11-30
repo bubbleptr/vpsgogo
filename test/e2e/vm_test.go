@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bubbleptr/vpsgogo/apps/desktop/cli"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/services"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/services/mcpserver"
 	"github.com/bubbleptr/vpsgogo/packages/core/agentconfig"
@@ -524,6 +525,15 @@ func TestProvisionFreshVPS(t *testing.T) {
 		}
 		if out := call("audit_log", nil); !strings.Contains(out, "server_facts") || !strings.Contains(out, "e2e-agent") {
 			t.Errorf("audit_log: %s", out)
+		}
+
+		// The command line goes through the same socket.
+		var out, errOut bytes.Buffer
+		if code := cli.Run(ctx, sock, []string{"facts", srv.Host}, &out, &errOut); code != 0 {
+			t.Fatalf("vpsgogo facts: exit %d: %s", code, errOut.String())
+		}
+		if !strings.Contains(out.String(), `"osId": "debian"`) {
+			t.Errorf("vpsgogo facts: %s", out.String())
 		}
 	})
 }

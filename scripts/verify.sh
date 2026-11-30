@@ -86,11 +86,12 @@ m6() {
   # redacted and bounded results, every call audited, the socket host and
   # the stdio bridge; the setting that turns it on; and the app binary's
   # `mcp` subcommand failing fast when the app is not running.
-  step go test -race -count=1 -v ./apps/desktop/services/... ./apps/desktop/
+  step go test -race -count=1 -v ./apps/desktop/services/... ./apps/desktop/cli/... ./apps/desktop/
   step go test -race -count=1 ./apps/desktop/...
   step scripts/build-agent.sh
   # Recreates the lima VM, provisions it, and calls server_facts,
-  # list_servers and audit_log through the stdio bridge; local only.
+  # list_servers and audit_log through the stdio bridge, and facts through
+  # the command line; local only.
   step go test -tags vm -count=1 -v -timeout 40m ./test/e2e/...
 }
 
