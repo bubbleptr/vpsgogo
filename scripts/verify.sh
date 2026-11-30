@@ -95,6 +95,23 @@ m6() {
   step go test -tags vm -count=1 -v -timeout 40m ./test/e2e/...
 }
 
+m6b() {
+  step go vet -tags vm ./...
+  # Registering: no secrets, no duplicates or names lookups would confuse,
+  # an imported server never hardened; the monitoring-only install logs in
+  # through the ssh-agent, touches no hardening command and switches to
+  # gogo only once the agent answers; add_server and `vpsgogo add`.
+  step go test -race -count=1 -v ./packages/core/fleet/... ./packages/core/sshx/... ./packages/core/provisioning/...
+  step go test -race -count=1 -v ./apps/desktop/services/... ./apps/desktop/cli/... ./apps/desktop/pages/... ./apps/desktop/app/
+  step env SCREENS="$root/build/screens" go test -count=1 -run TestScreens ./apps/desktop/app/
+  echo "screens: $root/build/screens"
+  step scripts/build-agent.sh
+  # Recreates the lima VM: imports it as a sudo user's server and installs
+  # monitoring through a test ssh-agent, then checks sshd, ufw, fail2ban
+  # and updates are as before; and the M2–M6 runs on a fresh one. Local only.
+  step go test -tags vm -count=1 -v -timeout 40m ./test/e2e/...
+}
+
 case "${1:-}" in
   M0) m0 ;;
   M1) m1 ;;
@@ -104,7 +121,8 @@ case "${1:-}" in
   M5a) m5a ;;
   M5b) m5b ;;
   M6) m6 ;;
-  *) echo "usage: $0 M0|M1|M2|M3|M4|M5a|M5b|M6   (later milestones are added as they are built)" >&2; exit 2 ;;
+  M6b) m6b ;;
+  *) echo "usage: $0 M0|M1|M2|M3|M4|M5a|M5b|M6|M6b   (later milestones are added as they are built)" >&2; exit 2 ;;
 esac
 
 echo
