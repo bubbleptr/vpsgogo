@@ -74,10 +74,10 @@ func (p *Page) Open() {
 func (p *Page) saveFeedback(c *ui.Context) {
 	ui.Column(c).Gap(8).Padding(0, 24, 8, 24).MaxWidth(760).Children(func() {
 		if p.warn != "" {
-			ui.Text(c, p.warn).TextColor(theme.Text(c, theme.Warn)).Wrap()
+			kit.Status(c, theme.Warn, p.warn)
 		}
 		if p.err != "" {
-			ui.Text(c, p.err).TextColor(theme.Text(c, theme.Bad)).Wrap()
+			kit.Status(c, theme.Bad, p.err)
 		}
 	})
 }
@@ -90,7 +90,7 @@ func (p *Page) View(c *ui.Context) {
 		ui.Row(c).Wrap().Gap(12).Padding(24, 24, 8, 24).MaxWidth(760).AlignItems(ui.Center).Shrink(0).Children(func() {
 			ui.Text(c, "Settings").FontSize(kit.Rem(c, 24)).FontWeight(700).Grow(1)
 			if p.msg != "" {
-				ui.Text(c, p.msg).TextColor(theme.Text(c, theme.Good))
+				kit.Status(c, theme.Good, p.msg)
 			}
 			if p.warn != "" && ui.Button(c, "Retry sync").Disabled(p.busy).Clicked() {
 				p.send(p.unsynced)

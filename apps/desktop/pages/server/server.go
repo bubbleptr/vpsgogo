@@ -216,7 +216,7 @@ func (p *Page) metrics(c *ui.Context) {
 	})
 	if p.streamErr != "" {
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "Live updates stopped: "+p.streamErr).TextColor(theme.Text(c, theme.Bad)).Shrink(1).Wrap()
+			kit.Status(c, theme.Bad, "Live updates stopped: "+p.streamErr)
 			if ui.Button(c, "Reconnect").Clicked() {
 				p.stream()
 			}
@@ -224,7 +224,7 @@ func (p *Page) metrics(c *ui.Context) {
 	}
 	if p.historyErr != "" {
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "History could not load: "+p.historyErr).TextColor(theme.Text(c, theme.Bad)).Shrink(1).Wrap()
+			kit.Status(c, theme.Bad, "History could not load: "+p.historyErr)
 			if ui.Button(c, "Reload history").Clicked() {
 				p.loadHistory()
 			}
@@ -402,14 +402,14 @@ func (p *Page) plan(c *ui.Context) {
 		p.deletePlan()
 	}
 	if p.planMsg != "" {
-		ui.Text(c, p.planMsg).TextColor(theme.Text(c, theme.Good))
+		kit.Status(c, theme.Good, p.planMsg)
 	}
 	if p.planErr != "" {
-		ui.Text(c, p.planErr).TextColor(theme.Text(c, theme.Bad))
+		kit.Status(c, theme.Bad, p.planErr)
 	}
 	if p.planWarn != "" {
 		ui.Row(c).Gap(12).Children(func() {
-			ui.Text(c, p.planWarn).TextColor(theme.Text(c, theme.Warn))
+			kit.Status(c, theme.Warn, p.planWarn)
 			if ui.Button(c, "Retry sync").Disabled(p.planBusy).Clicked() {
 				sync := p.resync
 				p.do(func(ctx context.Context) (func(), string, func(context.Context) error, error) {
@@ -490,7 +490,7 @@ func (p *Page) remove(c *ui.Context, srv fleet.Server) {
 		p.confirming = true
 	}
 	if p.removeErr != "" {
-		ui.Text(c, p.removeErr).TextColor(theme.Text(c, theme.Bad))
+		kit.Status(c, theme.Bad, p.removeErr)
 	}
 	msg := "VPSGoGo forgets this server, its plan and its SSH key. Once set up, the server allows neither root nor password logins, so without this key nobody can log in over SSH. The server itself keeps running."
 	switch {

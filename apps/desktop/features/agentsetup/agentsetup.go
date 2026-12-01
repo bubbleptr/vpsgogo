@@ -6,6 +6,7 @@ package agentsetup
 import (
 	"strings"
 
+	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/icons"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/kit"
 	"github.com/egoist/mygo/ui"
 )
@@ -61,7 +62,7 @@ func PromptView(c *ui.Context, exe string) {
 	kit.Muted(c, "Paste this into Claude Code, Codex, Antigravity, Cursor or any other agent. It reads the setup guide, then adds VPSGoGo and the vpsgogo command, asking you before it changes anything.").Wrap()
 	ui.Text(c, prompt).Selectable().Wrap()
 	ui.Row(c).Children(func() {
-		if ui.Button(c, "Copy prompt").Clicked() {
+		if kit.IconButton(c, icons.Copy, "Copy prompt").Clicked() {
 			c.WriteClipboard(prompt)
 		}
 	})

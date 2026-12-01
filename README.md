@@ -30,3 +30,5 @@ Check a milestone: `scripts/verify.sh M0`.
 ## License
 
 [MIT](LICENSE)
+
+Icons by [Pikaicons](https://pikaicons.com), from its free set under the [MIT License](apps/desktop/shared/icons/LICENSE).

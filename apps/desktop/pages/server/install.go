@@ -58,7 +58,7 @@ func (p *Page) notMonitored(c *ui.Context, srv fleet.Server) {
 		p.installProgress(c, srv)
 	}
 	if in != nil && in.err != "" && in.fingerprint == "" { // the probe failed
-		ui.Text(c, in.err).TextColor(theme.Text(c, theme.Bad)).Wrap()
+		kit.Status(c, theme.Bad, in.err)
 		if !in.busy && ui.Button(c, "Try again").AlignSelf(ui.Start).Clicked() {
 			p.probe(srv)
 		}
@@ -152,7 +152,7 @@ func (p *Page) installProgress(c *ui.Context, srv fleet.Server) {
 			if r.Error != "" {
 				line, s = r.Step+": failed", theme.Bad
 			}
-			ui.Text(c.Key(i), line).TextColor(theme.Text(c, s))
+			kit.Status(c.Key(i), s, line)
 		}
 	})
 	if !in.busy && in.err != "" {

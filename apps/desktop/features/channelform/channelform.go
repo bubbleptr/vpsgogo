@@ -135,5 +135,5 @@ func (ch *Channel) Result(c *ui.Context) {
 	if ch.failed {
 		s = theme.Bad
 	}
-	ui.Text(c, ch.result).TextColor(theme.Text(c, s)).Wrap()
+	kit.Status(c, s, ch.result)
 }

@@ -88,6 +88,6 @@ func (f *Form) View(c *ui.Context) {
 		ui.Field(c, "Renew URL", func() { ui.TextInput(c, &f.RenewURL).Placeholder("https://") })
 	})
 	if f.Err != "" {
-		ui.Text(c, f.Err).TextColor(theme.Text(c, theme.Bad)).Wrap()
+		kit.Status(c, theme.Bad, f.Err)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"runtime"
 
+	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/icons"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/kit"
 	"github.com/bubbleptr/vpsgogo/apps/desktop/shared/theme"
 	"github.com/bubbleptr/vpsgogo/packages/core/fleet"
@@ -37,7 +38,7 @@ func AgentHelp(c *ui.Context, err error, as, target string) (check, cancel bool)
 	const cmd = "ssh-add ~/.ssh/<your key>"
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, cmd).Font("monospace").Padding(8, 12).Radius(8).Background(t.Surface).Selectable()
-		if ui.Button(c, "Copy").Clicked() {
+		if kit.IconButton(c, icons.Copy, "Copy").Clicked() {
 			c.WriteClipboard(cmd)
 		}
 	})
@@ -71,10 +72,10 @@ func Fix(err error, srv fleet.Server) string {
 func Failure(c *ui.Context, err error, srv fleet.Server, details *bool) {
 	fix := Fix(err, srv)
 	if fix == "" {
-		ui.Text(c, err.Error()).TextColor(theme.Text(c, theme.Bad)).Wrap()
+		kit.Status(c, theme.Bad, err.Error())
 		return
 	}
-	ui.Text(c, fix).TextColor(theme.Text(c, theme.Bad)).Wrap()
+	kit.Status(c, theme.Bad, fix)
 	ui.AccordionItem(c, "Details", details, func() {
 		kit.Muted(c, err.Error()).FontSize(kit.Rem(c, 12)).Wrap().Selectable()
 	})
